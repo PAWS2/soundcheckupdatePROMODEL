@@ -107,7 +107,7 @@ const ROUTES={
  suggest:d=>({cuts:advise(d.target)}),
  preview:d=>{const t=XS.map(()=>0);for(const c of(d.cuts||[]).slice(0,8)){const w=c.kind=='hpf'?bq(0,+c.f,0,.707,XS):bq(2,+c.f,+c.g,+c.q,XS);w.forEach((v,i)=>t[i]+=v)}return{curve:r1(t)}},
  ringmode:d=>{ringOn=!!d.on;return{}},
- clipsave:()=>{throw new Error('The demo has no real sound to save. In the real app, this saves the last 30 seconds that Sound Check heard.')},clipopen:()=>{throw new Error('The clips folder only exists in the real app.')},
+ clipstate:()=>({on:false,have:0,held:0}),clipkeep:()=>{throw new Error('The demo has no real sound to keep. In the real app, ticking this keeps the last 30 seconds in memory so you can choose to save a clip.')},clipgrab:()=>{throw new Error('The demo has no real sound to save. In the real app, this holds the last 30 seconds so you can choose Save it or Don\'t save.')},clipsave:()=>{throw new Error('The demo has no real sound to save.')},clipdrop:()=>({on:false,have:0,held:0}),clipopen:()=>{throw new Error('The clips folder only exists in the real app.')},
  gain:()=>{const pk=-18+(gainNow-20);return{peak:Math.round(pk),now:gainNow,new:Math.round((gainNow+Math.max(-12,Math.min(6,-12-pk)))*10)/10}},gainset:d=>{need(d);gainNow=Math.min(+d.gain,gainNow+6);return{gain:gainNow}},
  inspect:d=>({lines:d.strip!='ch01'?[{level:'info',text:'In this demo only Lead Vox (ch01) has a compressor and gate set. Pick it to see the checks.'}]:
   [{level:'warn',text:'Low cut is off.'+(HPF[d.target]?' Try about '+HPF[d.target]+' Hz for this source.':'')},{level:'ok',text:'Compressor on: threshold -18 dB, ratio 3:1.'},

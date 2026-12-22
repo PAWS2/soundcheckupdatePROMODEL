@@ -7,33 +7,49 @@ tested on computer-made sounds. To make it better (fewer false alarms, fewer mis
 recordings from real rooms, each with a note of what was really happening. Your clips are what teach it.
 
 WHAT YOU NEED
-Sound Check version R19 or newer, and a microphone (or your mixer). About two minutes per clip.
+Sound Check version R20 or newer, and a microphone (or your mixer). About two minutes per clip.
 No recording equipment and no extra software.
 (The demo cannot save clips, because it has no real sound. Use "Microphone only" or connect your mixer.)
+
+IT IS YOUR CHOICE, TWICE OVER
+Sound Check keeps NO sound and saves NO file unless you ask it to.
+  - Nothing is kept until you tick the box "Keep the last 30 seconds so I can save a clip".
+    The box is switched off every time Sound Check starts.
+  - Nothing is written to a file until you press "Save the last 30 seconds" and then choose "Save it".
+    "Don't save" throws the copy away.
 
 
 THE EASY WAY: SOUND CHECK SAVES THE CLIP FOR YOU
 1. Start Sound Check as usual. "Microphone only" is fine.
-2. Press Listen (or Check this channel) so Sound Check is hearing the sound.
-3. Make the sound you want to record and keep going for at least 10 seconds.
-   Sound Check keeps the last 30 seconds of what it heard.
-4. Press the More tab and open "Test clips: save what Sound Check heard".
-5. Under "What happened" choose one:
+2. Press the More tab and open "Test clips: save what Sound Check heard".
+3. Tick "Keep the last 30 seconds so I can save a clip".
+   Now, and only now, Sound Check holds the most recent 30 seconds of sound in the computer's memory.
+   Nothing is written to a file. The line under the box shows how many seconds it holds.
+4. Press Listen (or Check this channel) so Sound Check is hearing the sound.
+5. Make the sound you want to record and keep going for at least 10 seconds.
+6. Under "What happened" choose one:
       Sound Check was right ......... it warned you, and the warning was correct
       False alarm ................... it warned about something that was not a problem
       It missed a problem ........... something was wrong and it said nothing
       Just saving this sound ........ you are not sure, or nothing was wrong and it said nothing
-6. In the box, write what was really happening, in a few words.
+7. In the box, write what was really happening, in a few words.
    For feedback, say roughly where it was. Example:  feedback at about 2.5 kHz from the left monitor
    For a clean clip, say what it was. Example:  held organ chord, no problem
-7. Press "Save the last 30 seconds". Sound Check tells you what it saved.
-   Press "Show the clips folder" to open it. (It is the folder  SoundCheck > clips  inside your home folder.)
+8. Press "Save the last 30 seconds". Sound Check does NOT save yet. It tells you how many seconds it is holding and
+   what it had flagged, and asks you to choose:
+      Save it ....... puts the clip in a folder on this computer
+      Don't save .... throws the copy away. Nothing is written.
+   (If you do not choose within 10 minutes, the copy is thrown away by itself.)
+9. After "Save it": press "Show the clips folder" to open it. (It is the folder  SoundCheck > clips  inside your home folder.)
    Each clip is TWO files with the same name: a .wav (the sound) and a .txt (your note, and what Sound Check flagged).
-8. Send BOTH files for each clip. Email them to info@pprecords.co.uk, or attach them in the chat.
-   Clips stay on your computer until you send them.
+10. Send BOTH files for each clip. Email them to info@pprecords.co.uk, or attach them in the chat.
+    Clips stay on your computer until you send them. Nothing is ever sent for you.
+11. When you have finished, untick the box. Sound Check forgets everything it was holding.
+    (It also forgets everything when you quit.)
 
-If it says "There is not enough sound to save yet": press Check this channel (or Listen), play for at least
-3 seconds, then save again.
+If it says "Sound Check is not keeping any sound": tick the box first, play, then press Save the last 30 seconds.
+If it says "There is not enough sound kept yet": press Check this channel (or Listen), play for at least
+3 seconds, then press Save the last 30 seconds again.
 
 
 BEFORE YOU RECORD

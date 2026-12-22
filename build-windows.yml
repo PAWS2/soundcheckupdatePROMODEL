@@ -33,6 +33,7 @@ jobs:
           if grep -q "Darren Morgan" page.html; then echo "check ok: copyright"; else echo "CHECK FAILED: no copyright text in the page"; OK=0; fi
           if grep -q "Monitor feedback assistant" page.html; then echo "check ok: current page"; else echo "CHECK FAILED: the page is the old version"; OK=0; fi
           if grep -q "Guided soundcheck" page.html; then echo "check ok: guided soundcheck"; else echo "CHECK FAILED: the page is the old version (no guided soundcheck)"; OK=0; fi
+          if grep -q "Save PDF report" page.html; then echo "check ok: PDF report (R20)"; else echo "CHECK FAILED: the page is R19 or older (no PDF report)"; OK=0; fi
           if curl -s -m 10 -X POST -H "X-Stagehand: 1" -d '{"strip":"ch01","target":"vocal"}' http://127.0.0.1:8765/api/live | grep -q '"levels"'; then echo "check ok: level engine"; else echo "CHECK FAILED: no level engine answer"; OK=0; fi
           if curl -s -m 10 -X POST -H "X-Stagehand: 1" -d '{}' http://127.0.0.1:8765/api/licence | grep -q '"mode"'; then echo "check ok: licence check"; else echo "CHECK FAILED: no licence check in this build"; OK=0; fi
           echo "---- running processes ----"

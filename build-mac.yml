@@ -32,6 +32,7 @@ jobs:
           curl -sf http://127.0.0.1:8765/ | grep -q "EQ bands on this channel" || { echo "This build has the OLD page. Update soundcheck.py and stagehand_mixer.py in the repo."; OK=0; }
           curl -sf http://127.0.0.1:8765/ | grep -q "Monitor feedback assistant" || { echo "This build has the OLD page (no monitor assistant). Update soundcheck.py and stagehand_mixer.py in the repo."; OK=0; }
           curl -sf http://127.0.0.1:8765/ | grep -q "Guided soundcheck" || { echo "This build has the OLD page (no guided soundcheck). Upload the newest soundcheck.py to the repo."; OK=0; }
+          curl -sf http://127.0.0.1:8765/ | grep -q "Save PDF report" || { echo "This build has the OLD page (no PDF report, R19 or older). Upload the newest soundcheck.py to the repo."; OK=0; }
           curl -sf -X POST -H "X-Stagehand: 1" -d '{"strip":"ch01","target":"vocal"}' http://127.0.0.1:8765/api/live | grep -q '"levels"' || { echo "stagehand_mixer.py is the OLD version (no level engine)."; OK=0; }
           curl -sf http://127.0.0.1:8765/ | grep -q "Darren Morgan" || { echo "This build has no copyright or About panel. Upload the newest soundcheck.py, stagehand_mixer.py and mac_app.py to the repo."; OK=0; }
           curl -sf -X POST -H "X-Stagehand: 1" -d '{}' http://127.0.0.1:8765/api/licence | grep -q '"mode"' || { echo "This build has no licence check. Upload the newest soundcheck.py and stagehand_mixer.py."; OK=0; }

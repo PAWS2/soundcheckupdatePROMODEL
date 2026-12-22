@@ -1,4 +1,4 @@
-# Baseline: Sound Check R19 on computer-made clips (22 December 2026)
+# Baseline: Sound Check's listening engine on computer-made clips (22 December 2026; run on R19, the listening engine is unchanged in R20)
 
 ## Read this first
 

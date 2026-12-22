@@ -3,9 +3,9 @@
 Sound Check version 1.0 (build 1). Built by Darren Morgan.
 Copyright (c) 2026 Darren Morgan, PP Records UK. All rights reserved.
 
-A live-sound assistant for Behringer / Midas X Air mixers (XR12, XR16, XR18, X18, MR12, MR18). It shows the spectrum, finds feedback, hum and other problems, suggests tone fixes, and can walk you through a soundcheck one channel at a time. It only reads from the mixer unless "Allow changes" is ticked.
+A live-sound assistant for Behringer / Midas X Air mixers (XR12, XR16, XR18, X18, MR12, MR18). It shows the spectrum, finds feedback, hum and other problems, suggests tone fixes, and can walk you through a soundcheck one channel at a time, then save a PDF report of it. It only reads from the mixer unless "Allow changes" is ticked.
 
-Code revision: R19.
+Code revision: R20.
 
 ## Try it
 
@@ -34,7 +34,7 @@ The **Actions** tab builds the apps. Open a finished run and download the file u
 | `mac_app.py` | The starter with the start page (used on Mac, Windows and Linux) |
 | `demo_sim.js`, `build_demo.py` | Build the browser demo (`SoundCheck-Demo.html`) |
 | `phone_engine.js`, `build_phone.py` | Build the phone web app |
-| `SoundCheck.icns`, `SoundCheck.ico`, `icon-*.png`, `icon/` | The blue icon set (Mac, Windows, phone, source files) |
+| `SoundCheck.icns`, `SoundCheck.ico`, `icon-*.png`, `icon/` | The blue SOUNDCHECK PRO icon set (Mac, Windows, phone, source files) |
 | `ios/` | Optional native iPhone and iPad app source (Xcode) |
 | `tools/test-clips/` | Tools and a how-to for testing the listening on real recordings |
 | `validate.py`, `validate_js.js`, `VALIDATION.md` | Self-check of the level and loudness maths |

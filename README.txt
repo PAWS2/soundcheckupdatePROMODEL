@@ -17,6 +17,7 @@ They use a throw-away home folder, so your own Sound Check settings and saved so
 
 1) TEST REAL CLIPS
    Put the .wav files in one folder, for example my-clips. Keep the .txt note that Sound Check saved next to each .wav.
+   (Sound Check R20 only keeps and saves a clip when the person ticks "Keep the last 30 seconds" and then chooses "Save it".)
    Run:   python3 tools/test-clips/clip_test.py my-clips
    Read:  clip_report.md   (and clip_results.csv)
    A clip saved with "Sound Check was right" or "False alarm" labels itself. For other clips, add a labels.csv in the

@@ -8,7 +8,7 @@ except Exception: pass
 COMPUTER = "Mac" if sys.platform == "darwin" else "computer"
 
 models = ("XR12", "XR16", "XR18", "X18", "MR12", "MR18")
-REVISION = "R19"
+REVISION = "R20"
 TITLE = "Sound Check (" + REVISION + ")"
 
 def _osc(addr):

@@ -1053,14 +1053,14 @@ def licence_clear(d):
     LIC.clear(); _lic_write({}); return lic_status()
 
 LIC.update(_lic_read())
-APP_REV = "R19"
+APP_REV = "R20"
 def ping(d): return {"app": "soundcheck", "rev": APP_REV}
 def quit_app(d):
     print("Quit pressed in the page. Goodbye.")
     threading.Timer(0.6, lambda: os._exit(0)).start()      # lets the page get its answer first
     return {}
 m.LOOPBACK_ONLY.update({"/api/licenceset", "/api/licenceclear", "/api/quit"})     # only the computer itself may change the licence
-m.LOOPBACK_ONLY.update({"/api/clipsave", "/api/clipopen"})                        # only the computer itself may write files or open folders
+m.LOOPBACK_ONLY.update({"/api/clipsave", "/api/clipopen", "/api/clipkeep", "/api/clipgrab", "/api/clipdrop"})   # only the computer itself may keep sound, write files or open folders
 
 _old_end_headers = m.Handler.end_headers
 def _end_headers_nocache(self):
@@ -1069,19 +1069,23 @@ def _end_headers_nocache(self):
 m.Handler.end_headers = _end_headers_nocache
 
 # ---------- R19: save what Sound Check heard, so it can be tested on real recordings ----------
+# R20: this is the person's choice twice over. Nothing is kept at all until they tick the box (it is off every time Sound Check starts),
+# and nothing is written to a file until they have pressed Save the last 30 seconds and then chosen Save it.
 import sys, subprocess, wave
 CLIP_SECS = 30
+CLIP_HOLD_SECS = 600            # a clip waiting for Save it or Don't save is thrown away after 10 minutes
 CLIPS = SAVES / "clips"
-clip = {"buf": np.zeros(0, dtype=np.float32), "lock": threading.Lock()}
+clip = {"buf": np.zeros(0, dtype=np.float32), "lock": threading.Lock(), "on": False, "held": None}
 CLIP_KINDS = {"saving": "Just saving this sound", "right": "Sound Check was right",
               "false_alarm": "False alarm: Sound Check warned about something that was not a problem",
               "missed": "Sound Check missed a problem"}
 
 def clip_feed(x):
-    """Keep the last 30 seconds of what was heard (mono) so it can be saved as a test clip."""
+    """While the box is ticked, keep the last 30 seconds that were heard (mono, in the computer's memory only). Otherwise keep nothing."""
+    if not clip["on"]: return
     x = np.asarray(x, dtype=np.float32).ravel()
     with clip["lock"]:
-        clip["buf"] = np.concatenate((clip["buf"], x))[-int(CLIP_SECS * m.RATE):]
+        if clip["on"]: clip["buf"] = np.concatenate((clip["buf"], x))[-int(CLIP_SECS * m.RATE):]
 
 def clip_clear():
     with clip["lock"]: clip["buf"] = np.zeros(0, dtype=np.float32)
@@ -1103,16 +1107,50 @@ class _SDTap:
 
 if m.sd is not None and not isinstance(m.sd, _SDTap): m.sd = _SDTap(m.sd)
 
-def clip_save(d):
-    """Save the last 30 seconds as a 16-bit mono WAV file, with a small text file saying what Sound Check thought."""
+def _clip_expire():
+    """Call with the lock held. A clip nobody chose to save is dropped after CLIP_HOLD_SECS."""
+    h = clip["held"]
+    if h is not None and time.time() - h["at"] > CLIP_HOLD_SECS: clip["held"] = None
+
+def clip_status(d=None):
+    """What the 30-second memory is doing right now. Any device may ask. The answer never holds sound, a folder or a file name."""
+    with clip["lock"]:
+        _clip_expire(); h = clip["held"]
+        return {"on": clip["on"], "have": round(len(clip["buf"]) / m.RATE, 1), "held": round(len(h["x"]) / m.RATE, 1) if h else 0.0}
+
+def clip_keep(d):
+    """Switch the 30-second memory on or off. It is off every time Sound Check starts. Switching it off throws away everything that was kept."""
+    want = bool(d.get("on"))
+    if want and SIM and not m.audio["on"]:
+        raise ValueError("The demo has no real sound to keep. Connect your mixer, or use Microphone only, to keep a clip.")
+    with clip["lock"]:
+        clip["on"] = want
+        if not want: clip["buf"] = np.zeros(0, dtype=np.float32); clip["held"] = None
+    return clip_status()
+
+def clip_grab(d):
+    """Step 1 of saving: copy what has been kept and hold the copy in memory, ready for Save it or Don't save. Nothing is written to a file here."""
+    if not clip["on"]:
+        raise ValueError('Sound Check is not keeping any sound. Tick "Keep the last 30 seconds" first, play for at least 3 seconds, then press Save the last 30 seconds.')
     with clip["lock"]: x = clip["buf"].copy()
     if len(x) < 3 * m.RATE:
-        if SIM and not m.audio["on"]: raise ValueError("The demo has no real sound to save. Connect your mixer, or press Listen, play for a few seconds, then save the clip.")
-        raise ValueError("There is not enough sound to save yet. Press Check this channel (or Listen), play for at least 3 seconds, then save the clip.")
-    kind = d.get("kind") if d.get("kind") in CLIP_KINDS else "saving"
-    note = re.sub(r"\s+", " ", str(d.get("note") or "")).strip()[:600]
+        raise ValueError("There is not enough sound kept yet. Press Check this channel (or Listen), play for at least 3 seconds, then try again.")
     strip = d.get("strip") if d.get("strip") in m.STRIPS else ""
     target = d.get("target") if d.get("target") in m.TARGETS else ""
+    flagged = issue_list()
+    with clip["lock"]: clip["held"] = {"x": x, "at": time.time(), "strip": strip, "target": target, "flagged": flagged}
+    peak = float(np.max(np.abs(x)))
+    return {"secs": round(len(x) / m.RATE, 1), "peak": round(20 * float(np.log10(max(peak, 1e-6))), 1), "flagged": [e["title"] for e in flagged]}
+
+def clip_save(d):
+    """Step 2, only after the person chose Save it: write the held copy as a 16-bit mono WAV file, with a small text file saying what Sound Check thought."""
+    with clip["lock"]:
+        _clip_expire(); h = clip["held"]
+    if h is None:
+        raise ValueError("There is no clip waiting to be saved. Press Save the last 30 seconds first, then choose Save it.")
+    x, strip, target, flagged = h["x"], h["strip"], h["target"], h["flagged"]
+    kind = d.get("kind") if d.get("kind") in CLIP_KINDS else "saving"
+    note = re.sub(r"\s+", " ", str(d.get("note") or "")).strip()[:600]
     CLIPS.mkdir(parents=True, exist_ok=True)
     stamp = time.strftime("%Y-%m-%d-%H%M%S"); name = "clip-" + stamp; n = 1
     while (CLIPS / (name + ".wav")).exists(): n += 1; name = f"clip-{stamp}-{n}"
@@ -1121,7 +1159,6 @@ def clip_save(d):
     with wave.open(str(wav), "wb") as w:
         w.setnchannels(1); w.setsampwidth(2); w.setframerate(int(m.RATE)); w.writeframes(pcm.tobytes())
     secs = round(len(x) / m.RATE, 1)
-    flagged = issue_list()
     meta = {"app": "Sound Check", "revision": APP_REV, "saved": time.strftime("%Y-%m-%d %H:%M:%S"), "file": wav.name,
             "seconds": secs, "rate": int(m.RATE), "bits": 16, "channels": 1, "kind": kind, "note": note,
             "strip": strip, "source": target, "mode": "microphone" if m.MIC else "mixer", "model": m.MODEL, "flagged": flagged}
@@ -1132,7 +1169,14 @@ def clip_save(d):
              "", "What Sound Check had flagged since the problems list was last cleared:"]
     human += [f"  +{e['t']} s  {e['title']} (lasted {e['secs']} s, {'still happening' if e['now'] else 'stopped'})" for e in flagged] or ["  Nothing."]
     txt.write_text("\n".join(human) + "\n\n--- for the test tool: please leave this part as it is ---\n" + json.dumps(meta, indent=1) + "\n", encoding="utf-8")
+    with clip["lock"]:
+        if clip["held"] is h: clip["held"] = None
     return {"name": wav.name, "folder": str(CLIPS), "secs": secs}
+
+def clip_drop(d):
+    """The person chose Don't save. The held copy is thrown away. Nothing was ever written to a file."""
+    with clip["lock"]: clip["held"] = None
+    return clip_status()
 
 def clip_open(d):
     """Open the folder of saved clips in Finder, Explorer or the file manager. The folder is fixed; nothing else can be opened."""
@@ -1161,7 +1205,8 @@ m.EXTRA.update({
     "/api/inspect": inspect, "/api/noise": noise_check, "/api/roomstart": room_start, "/api/roomstop": room_stop,
     "/api/outdevs": out_devices, "/api/save": save, "/api/view": view, "/api/saved": saved,
     "/api/compare": compare, "/api/applysaved": apply_saved, "/api/export": export,
-    "/api/clipsave": clip_save, "/api/clipopen": clip_open, "/api/devchans": dev_channels})
+    "/api/clipsave": clip_save, "/api/clipopen": clip_open, "/api/devchans": dev_channels,
+    "/api/clipstate": clip_status, "/api/clipkeep": clip_keep, "/api/clipgrab": clip_grab, "/api/clipdrop": clip_drop})
 
 m.PAGE = r"""<!doctype html><meta charset=utf-8><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name=apple-mobile-web-app-capable content=yes><meta name=mobile-web-app-capable content=yes><meta name=apple-mobile-web-app-title content="Sound Check"><meta name=apple-mobile-web-app-status-bar-style content=black-translucent><meta name=theme-color content="#161b20">
@@ -1219,7 +1264,7 @@ canvas{display:block;width:100%;background:#10151a;border-radius:8px}
 table{border-collapse:collapse;width:100%;font-size:13px}td,th{border-bottom:1px solid var(--line);padding:5px 6px;text-align:left;vertical-align:top}
 .tag{display:inline-block;padding:1px 7px;border-radius:4px;font-size:11px;font-weight:700;margin-right:8px;color:#111}
 .tag.cut{background:var(--vio)}.tag.boost{background:var(--teal)}.tag.hpf{background:var(--tape)}
-body.miconly #chs,body.miconly #srcNote,body.miconly .sw:not(#alertLbl):not(#splBeepLbl),body.miconly #bUndo,body.miconly #cv2,body.miconly #eqHead,body.miconly #chkPanel,body.miconly #eqNote,body.miconly .row:has([onclick=gain\(\)]),body.miconly #meters .mt:nth-child(n+4),body.miconly #bandrow,body.miconly [onclick^="ch.selectedIndex"]{display:none!important}
+body.miconly #chs,body.miconly #srcNote,body.miconly .sw:not(#alertLbl):not(#splBeepLbl):not(#clipOnLbl),body.miconly #bUndo,body.miconly #cv2,body.miconly #eqHead,body.miconly #chkPanel,body.miconly #eqNote,body.miconly .row:has([onclick=gain\(\)]),body.miconly #meters .mt:nth-child(n+4),body.miconly #bandrow,body.miconly [onclick^="ch.selectedIndex"]{display:none!important}
 #bMic.on{background:#c0392b;border-color:#c0392b;color:#fff}
 #chs{flex-basis:100%;display:flex;gap:6px;overflow-x:auto;padding:2px 0 4px;scrollbar-width:thin;-webkit-overflow-scrolling:touch}
 #chs button{flex:0 0 auto;display:flex;align-items:center;gap:7px;white-space:nowrap;padding:5px 12px 5px 6px}
@@ -1439,6 +1484,7 @@ body.wizon #app>main{padding-bottom:14px}
 body.wizon #bWiz{background:var(--teal);color:#0d1517}
 .bigbtn{min-height:46px;padding:8px 18px;font-size:16px}
 #clipMsg{margin-top:6px}
+#clipPanel .ctl{flex-wrap:wrap}#clipKind{max-width:100%;min-width:0}#clipAsk{margin:8px 0}
 /* Simple view: the soundcheck, the graph, the levels and the problems. Nothing else. */
 body.simple #rtabs,body.simple #bStage,body.simple #bKeys,body.simple #shareMenu,body.simple #place,body.simple #specPanel .legend,body.simple #specPanel .hbar,body.simple #lvPanel #calNote{display:none!important}
 body.simple #colR [data-g]:not([data-g=prob]){display:none!important}
@@ -1447,7 +1493,7 @@ body.simple #issPanel>.row,body.simple #issPanel>.row2{display:none}
 body.simple #tabs button:not([data-k=live]):not([data-k=prob]){display:none}
 body.simple #bSimple{background:#285650;border-color:var(--teal)}
 </style>
-<div id=rcBox hidden style="position:fixed;left:50%;top:64px;transform:translateX(-50%);z-index:95;background:#1f252a;border:2px solid #5fc6b8;border-radius:12px;padding:12px 16px;width:min(580px,94vw);box-shadow:0 8px 30px #000b;font:15px/1.4 system-ui;color:#e6ecef"><div style="display:flex;justify-content:space-between;gap:12px;align-items:center"><b>Room check <span style="font-weight:400;color:#8d9aa3">(page R19)</span></b><span><button id=rcStop class=mini onclick="api('roomstop',{}).catch(()=>{})">Stop</button> <button class=mini onclick="rcShut=true;rcBox.hidden=true">Close</button></span></div><div id=rcStat style="font-size:18px;margin:8px 0">Starting...</div><div id=rcLog style="font-size:12px;color:#9fb0b8"></div></div>
+<div id=rcBox hidden style="position:fixed;left:50%;top:64px;transform:translateX(-50%);z-index:95;background:#1f252a;border:2px solid #5fc6b8;border-radius:12px;padding:12px 16px;width:min(580px,94vw);box-shadow:0 8px 30px #000b;font:15px/1.4 system-ui;color:#e6ecef"><div style="display:flex;justify-content:space-between;gap:12px;align-items:center"><b>Room check <span style="font-weight:400;color:#8d9aa3">(page R20)</span></b><span><button id=rcStop class=mini onclick="api('roomstop',{}).catch(()=>{})">Stop</button> <button class=mini onclick="rcShut=true;rcBox.hidden=true">Close</button></span></div><div id=rcStat style="font-size:18px;margin:8px 0">Starting...</div><div id=rcLog style="font-size:12px;color:#9fb0b8"></div></div>
 <div id=top><span class=brand><svg class=logo width=22 height=22 viewBox="0 0 24 24" aria-hidden=true><path d="M12 2l-5 7h3l-4 6h4l-3 5h10l-3-5h4l-4-6h3z" fill="#5fc6b8"/><rect x=11 y=19 width=2 height=3 fill="#8a6d4b"/></svg><b>Sound Check</b></span><span id=dot>connecting</span><span id=demoPill hidden></span>
 <select id=ch hidden></select><span class=sp></span>
 <button class=pri onclick=check()>Check this channel (10 s)</button><button id=bWiz onclick=wizOpen() title="Walks you through the soundcheck, one channel at a time">Guided soundcheck</button><button id=bMic onclick=micToggle() title="Use this device's microphone instead of the mixer, for a quick sound check">&#127908; Listen</button><span id=micLvl class=mute></span>
@@ -1539,12 +1585,15 @@ body.simple #bSimple{background:#285650;border-color:var(--teal)}
 <div class=mute style="font-size:11px">The report includes the graph, levels, loudness, the sound level log, line check, problems and changes made. Choose Save as PDF in the print window.</div></section>
 
 <details data-g=more class=panel id=clipPanel><summary>Test clips: save what Sound Check heard</summary>
-<div class=mute style="margin:4px 0 8px">Sound Check keeps the last 30 seconds of what it heard. If it gave a false alarm, or missed a problem, save the clip and send it to us, so the listening can be tested and improved on real recordings. Clips stay in a folder on this computer until you send them. They hold whatever the microphone or channel heard, so do not save anything private.</div>
+<div class=mute style="margin:4px 0 8px">Optional. Sound Check keeps no sound, and saves no file, unless you ask it to. If it gives a false alarm, or misses a problem, tick the box below, play the sound again, and choose whether to save a clip to send to us. That lets us test and improve the listening on real recordings. A clip holds whatever the microphone or channel heard, so do not save anything private.</div>
+<div class=row><label class=sw id=clipOnLbl><input type=checkbox id=clipOn onchange=clipKeepChange()> Keep the last 30 seconds so I can save a clip</label></div>
+<div id=clipState class=mute style="margin:2px 0 8px">Off. Sound Check is not keeping any sound.</div>
 <div class=row><label class=ctl>What happened <select id=clipKind><option value=saving>Just saving this sound<option value=right>Sound Check was right<option value=false_alarm>False alarm: it warned about something that was not a problem<option value=missed>It missed a problem</select></label></div>
 <div class=row><input type=text id=clipNote maxlength=600 placeholder="What was happening? For example: feedback at about 2.5 kHz from the left monitor" style="flex:1;min-width:14em"></div>
-<div class=row><button class=pri onclick=clipSave()>Save the last 30 seconds</button><button onclick=clipOpen()>Show the clips folder</button></div>
+<div class=row><button class=pri id=bClipGrab onclick=clipGrab()>Save the last 30 seconds</button><button id=bClipOpen onclick=clipOpen()>Show the clips folder</button></div>
+<div id=clipAsk class=wzfix hidden></div>
 <div id=clipMsg class=mute></div></details>
-<section data-g=more class=panel id=aboutPanel><h3>About</h3><div><b>Sound Check</b> version 1.0 (build 1)</div><div class=mute id=codeRev>Code revision: R19 (22 Dec 2026): guided soundcheck (walks through each channel and can fix the gain and feedback for you), Simple view, Save a test clip. Includes the R18 fixes: Safari room check button, room check status box, Safari microphone, start page in the browser, Quit button</div><div class=mute>Built by Darren Morgan.<br>&copy; 2026 Darren Morgan, PP Records UK. All rights reserved.<br>Not affiliated with, or endorsed by, Behringer, Midas or Music Tribe. Behringer, Midas and X Air are trademarks of their owners.</div></section>
+<section data-g=more class=panel id=aboutPanel><h3>About</h3><div><b>Sound Check</b> version 1.0 (build 1)</div><div class=mute id=codeRev>Code revision: R20 (22 Dec 2026): Save PDF report at the end of the guided soundcheck, test clips are your choice (nothing is kept until you tick the box, nothing is saved until you press Save it), no more red error bar after Quit, SOUNDCHECK PRO icons. Includes R19: guided soundcheck (walks through each channel and can fix the gain and feedback for you), Simple view, Save a test clip. Includes the R18 fixes: Safari room check button, room check status box, Safari microphone, start page in the browser, Quit button</div><div class=mute>Built by Darren Morgan.<br>&copy; 2026 Darren Morgan, PP Records UK. All rights reserved.<br>Not affiliated with, or endorsed by, Behringer, Midas or Music Tribe. Behringer, Midas and X Air are trademarks of their owners.</div></section>
 <details data-g=more class=panel><summary>Room check with pink noise</summary>
 <div class=mute>Plays pink noise through the PA, so warn people first. Put a measurement microphone where the audience sits, start listening with Check this channel, and keep the fader down until you hear it at a safe level.</div>
 <div class=row><select id=odev></select><label class=ctl>Level <input id=olev type=number min=-60 max=-15 value=-35 style=width:4.5em> dB</label>
@@ -2240,8 +2289,15 @@ async function licGo(){licMsg.textContent='Checking...';try{LIC=await api('licen
 async function licRemove(){try{LIC=await api('licenceclear',{});licMsg.textContent='Licence removed from this computer.';licDraw()}catch(e){licMsg.textContent=String(e)}}
 window.addEventListener('load',licLoad);setInterval(licLoad,600000);
 async function beep(){rm.textContent='';rm.append(el('div','Playing a short beep...','card warn'));try{const j=await api('beeptest',{device:odev.value?+odev.value:null,level:+olev.value});rm.textContent='';rm.append(el('div',(j.out?'Played a 1 kHz beep through: '+j.out+'.':'Demo: no sound is played here. On the real app this plays a beep.')+' If you heard nothing, raise the computer volume, check it is not muted, or choose another output.','card ok'))}catch(e){rm.textContent='';rm.append(el('div',String(e),'card warn'))}}
-window.addEventListener('unhandledrejection',e=>{let b=document.getElementById('jsErr');if(!b){b=document.createElement('div');b.id='jsErr';b.style.cssText='position:fixed;left:0;right:0;bottom:0;z-index:99;background:#7a2a24;color:#fff;padding:6px 10px;font:12px system-ui';document.body.append(b)}b.textContent='Page problem: '+((e.reason&&e.reason.message)||e.reason)+' (a button did not finish). Tell Darren.'});
-window.addEventListener('error',e=>{let b=document.getElementById('jsErr');if(!b){b=document.createElement('div');b.id='jsErr';b.style.cssText='position:fixed;left:0;right:0;bottom:0;z-index:99;background:#7a2a24;color:#fff;padding:6px 10px;font:12px system-ui';document.body.append(b)}b.textContent='Page problem: '+e.message+' (line '+e.lineno+'). Tell Darren.'});
+// Page-wide error reporter. R20: nothing is reported once Quit was pressed, and a lost connection to the app is a calm notice, not a 'Tell Darren' error.
+const scNet=m=>/load failed|failed to fetch|networkerror|network connection was lost|could not connect|internet connection appears|cancelled|aborted/i.test(String(m||''));
+let scLostT=0;
+function scBar(msg){let b=document.getElementById('jsErr');if(!b){b=document.createElement('div');b.id='jsErr';b.style.cssText='position:fixed;left:0;right:0;bottom:0;z-index:99;background:#7a2a24;color:#fff;padding:6px 10px;font:12px system-ui';document.body.append(b)}b.textContent=msg}
+function scLost(){if(window.__scGone)return;let b=document.getElementById('jsLost');
+ if(!b){b=document.createElement('div');b.id='jsLost';b.style.cssText='position:fixed;left:0;right:0;bottom:0;z-index:98;background:#2b3a42;color:#fff;padding:6px 10px;font:12px system-ui';b.textContent='Sound Check is not answering. If you closed it, that is fine. If not, check that it is still open, then reload this page.';document.body.append(b)}
+ if(!scLostT)scLostT=setInterval(async()=>{try{const r=await fetch('/api/ping',{method:'POST',headers:{'X-Stagehand':'1'},body:'{}'});if(r.ok){clearInterval(scLostT);scLostT=0;const x=document.getElementById('jsLost');if(x)x.remove()}}catch(e){}},3000)}
+window.addEventListener('unhandledrejection',e=>{if(window.__scGone){e.preventDefault();return}const r=(e.reason&&e.reason.message)||e.reason;if(scNet(r)){e.preventDefault();scLost();return}scBar('Page problem: '+r+' (a button did not finish). Tell Darren.')});
+window.addEventListener('error',e=>{if(window.__scGone){e.preventDefault();return}if(scNet(e.message)){scLost();return}scBar('Page problem: '+e.message+' (line '+e.lineno+'). Tell Darren.')});
 let pinkOn=false;
 function pinkDraw(on,out,lvl){pinkOn=on;bPink.textContent=on?'Stop pink noise':'Play pink noise';bPink.className=on?'hot':'';if(on){rm.textContent='';rm.append(el('div','Playing pink noise through: '+out+' at '+lvl+' dB. Press Stop pink noise to end it. It fades in over 3 seconds. If you hear nothing, raise the computer volume or choose another output.','card warn'))}}
 async function pinkToggle(){if(pinkOn){try{await api('pinkoff',{})}catch(e){}pinkDraw(false);rm.textContent='';return}
@@ -2261,7 +2317,8 @@ document.addEventListener('pointerdown',()=>{try{if(mic&&mic.ac&&mic.ac.state=='
 // ===== R19: guided soundcheck, Simple view, test clips =====
 // Safari rule (R18): never rewrite a control's text unless it changed, and edit the text in place.
 // A step is built once. While it runs, only numbers and bars change.
-const WZ={on:false,step:'setup',sel:[],i:0,phase:'ready',res:{},run:0,busy:0,follow:null,saved:'',room:null,allowSnap:'',goBtn:null,micWas:null};
+const WZ={on:false,step:'setup',sel:[],i:0,phase:'ready',res:{},run:0,busy:0,follow:null,saved:'',room:null,allowSnap:'',goBtn:null,micWas:null,venue:'',by:''};
+try{WZ.by=(JSON.parse(localStorage.getItem('soundcheck-report-v1')||'{}').by||'').slice(0,60)}catch(e){}
 const wzSecs=()=>Math.max(1,+(window.__wzSecs||10));
 const wzNum=id=>+String(id).replace(/\D/g,'');
 const wzOpt=id=>[...ch.options].find(o=>o.value==id);
@@ -2391,24 +2448,29 @@ async function wzRunCheck(){
 function wzActs(R){const a=[];
  if(R.gain&&!R.gain.err&&Math.abs(R.gain.new-R.gain.now)>=1.5)a.push('set the gain to '+R.gain.new+' dB');
  if(R.fbCuts.length)a.push('cut '+R.fbCuts.map(c=>c.f+' Hz').join(', ')+' by 6 dB (narrow)');return a}
+// The facts about one checked channel, in the order they are shown. The screen and the PDF report both use this, so they always say the same thing.
+function wzFacts(R){const f=[],add=(c,t)=>f.push({c,t});
+ for(const e of R.errs)add('warn',e);
+ if(R.gain&&!R.gain.err){const d=R.gain.new-R.gain.now,fine=Math.abs(d)<1.5;
+  add(fine?'ok':'warn','Level: the loudest peaks reached '+R.gain.peak+' dB. The gain is '+R.gain.now+' dB.'+(fine?' That is about right.':' Set it to about '+R.gain.new+' dB ('+(d>0?'+':'')+d.toFixed(1)+' dB) on the mixer.'+(d>=5.9?' Sound Check raises the gain by 6 dB at most at a time, so check again afterwards.':'')))}
+ else if(R.gain&&R.gain.err)add(/preamp channels only/.test(R.gain.err)?'':'warn',/preamp channels only/.test(R.gain.err)?'Level: this channel has no mic preamp, so there is no gain to check or set here.':'Level: '+R.gain.err);
+ const shown=new Set();
+ for(const x of R.issues){if(x.sev=='soft'&&!x.now&&x.secs<1)continue;shown.add(x.f);
+  add(x.sev=='soft'?'':'warn',x.title+'. '+x.detail)}
+ for(const c of R.fbCuts)if(![...shown].some(f=>f&&Math.abs(Math.log2(f/c.f))<.17))add('warn','Ringing at '+c.f+' Hz (feedback). A narrow cut of 6 dB (Q 8) at '+c.f+' Hz on this channel stops it.');
+ if(!R.issues.length&&!R.fbCuts.length&&!R.errs.length)add('ok','No problems found while it listened.');
+ for(const l of R.lines)add(l.level,l.text);
+ return f}
+function wzTip(c){return(c.kind=='hpf'?'Low cut at '+c.f+' Hz. ':c.kind=='boost'?'Boost '+c.f+' Hz by '+c.g+' dB. ':'Cut '+c.f+' Hz by '+Math.abs(c.g)+' dB. ')+c.why}
 function wzResult(b,id,R){
  if(!R){b.append(el('p','Not checked yet.','wzp'));wzReady(b,id);return}
  if(R.skipped){b.append(wzCard('','This channel was skipped.'));const r=el('div',null,'row');r.append(wzB('Check it now','pri',()=>{WZ.phase='ready';wzRender()}),wzB(WZ.i<WZ.sel.length-1?'Next channel':'Next: room check','',()=>wzMove(1)));b.append(r);return}
  const ok=R.status=='ok',top=el('div',null,'wzres');
  top.append(el('span',ok?(R.fixed?'FIXED':'ALL GOOD'):(R.applied.length?'CHANGED: CHECK AGAIN':'NEEDS A CHANGE'),'st '+(ok?'ok':R.applied.length?'chg':'fault')));
  b.append(top);
- for(const e of R.errs)b.append(wzCard('warn',e));
- if(R.gain&&!R.gain.err){const d=R.gain.new-R.gain.now,fine=Math.abs(d)<1.5;
-  b.append(wzCard(fine?'ok':'warn','Level: the loudest peaks reached '+R.gain.peak+' dB. The gain is '+R.gain.now+' dB.'+(fine?' That is about right.':' Set it to about '+R.gain.new+' dB ('+(d>0?'+':'')+d.toFixed(1)+' dB) on the mixer.'+(d>=5.9?' Sound Check raises the gain by 6 dB at most at a time, so check again afterwards.':''))))}
- else if(R.gain&&R.gain.err)b.append(wzCard(/preamp channels only/.test(R.gain.err)?'':'warn',/preamp channels only/.test(R.gain.err)?'Level: this channel has no mic preamp, so there is no gain to check or set here.':'Level: '+R.gain.err));
- const shown=new Set();
- for(const x of R.issues){if(x.sev=='soft'&&!x.now&&x.secs<1)continue;shown.add(x.f);
-  b.append(wzCard(x.sev=='soft'?'':'warn',x.title+'. '+x.detail))}
- for(const c of R.fbCuts)if(![...shown].some(f=>f&&Math.abs(Math.log2(f/c.f))<.17))b.append(wzCard('warn','Ringing at '+c.f+' Hz (feedback). A narrow cut of 6 dB (Q 8) at '+c.f+' Hz on this channel stops it.'));
- if(!R.issues.length&&!R.fbCuts.length&&!R.errs.length)b.append(wzCard('ok','No problems found while it listened.'));
- for(const l of R.lines)b.append(wzCard(l.level,l.text));
+ for(const x of wzFacts(R))b.append(wzCard(x.c,x.t));
  if(R.tone.length){const d=el('details',null,'wzdet');d.append(el('summary','Tone tips ('+R.tone.length+')'));
-  for(const c of R.tone)d.append(wzCard('',(c.kind=='hpf'?'Low cut at '+c.f+' Hz. ':c.kind=='boost'?'Boost '+c.f+' Hz by '+c.g+' dB. ':'Cut '+c.f+' Hz by '+Math.abs(c.g)+' dB. ')+c.why));b.append(d)}
+  for(const c of R.tone)d.append(wzCard('',wzTip(c)));b.append(d)}
  for(const t of R.fixErr)b.append(wzCard('warn',t));
  if(R.stale)b.append(wzCard('','You undid the last change. Press Check again to see where things stand now.'));
  if(R.justFixed)b.append(wzCard('ok','Done: '+R.applied[R.applied.length-1]+'. Play again for '+wzSecs()+' seconds to check it worked.'));
@@ -2486,16 +2548,180 @@ function wzSummary(b){
  const sm=el('div',WZ.saved,'mute');
  sv.append(nmI,wzB('Save this sound','',async()=>{if(licBlock())return;try{const j=await wzApi('save',{name:nmI.value,notes:'Guided soundcheck '+new Date().toLocaleString(),types});WZ.saved='Saved '+j.count+' settings as "'+nmI.value+'". Find it under More, Saved sounds.';setTxt(sm,WZ.saved);try{refresh()}catch(e){}}catch(e){setTxt(sm,e.message)}},'Saves every setting on the mixer, so you can load this sound back another day'));
  b.append(sv,sm);
- const r=el('div',null,'row');r.append(wzB('Save the soundcheck sheet (.txt)','',wzReport),wzB('Done','pri',wizClose));b.append(r)}
+ const rd=el('div','Optional: this appears at the top of the PDF report.','mute');b.append(rd);
+ const meta=el('div',null,'row'),vI=el('input'),bI=el('input');
+ vI.type='text';vI.placeholder='Event or venue';vI.maxLength=80;vI.value=WZ.venue;vI.style.flex='1';vI.style.minWidth='12em';vI.oninput=()=>{WZ.venue=vI.value};
+ bI.type='text';bI.placeholder='Prepared by (your name)';bI.maxLength=60;bI.value=WZ.by;bI.style.flex='1';bI.style.minWidth='10em';bI.oninput=()=>{WZ.by=bI.value;try{localStorage.setItem('soundcheck-report-v1',JSON.stringify({by:WZ.by}))}catch(e){}};
+ meta.append(vI,bI);b.append(meta);
+ const r=el('div',null,'row');r.append(wzB('Save PDF report','pri',wzPdf),wzB('Save the soundcheck sheet (.txt)','',wzReport),wzB('Done','',wizClose));b.append(r)}
 async function wzReport(){
  if(licBlock())return;
  let act=[];try{act=(await wzApi('actlog',{})).items||[]}catch(e){}
  const c=(lastLive&&lastLive.conn)||{},rev=(/Code revision: (R\d+)/.exec((document.getElementById('codeRev')||{}).textContent||'')||[])[1]||'';
- const L=['Sound Check: soundcheck sheet','Made '+new Date().toLocaleString(),'Mixer: '+(c.name||c.model||'')+(c.ip&&c.ip!='demo'?' ('+c.ip+')':'')+(window.SC_DEMO?' (demo)':''),'Sound Check revision '+rev,'','CHANNELS'];
+ const L=['Sound Check: soundcheck sheet','Made '+new Date().toLocaleString(),'Mixer: '+(c.name||c.model||'')+(c.ip&&c.ip!='demo'?' ('+c.ip+')':'')+(window.SC_DEMO?' (demo)':''),'Sound Check revision '+rev];
+ if(WZ.venue)L.push('Event or venue: '+WZ.venue);if(WZ.by)L.push('Prepared by: '+WZ.by);
+ L.push('','CHANNELS');
  for(const id of WZ.sel){const R=WZ.res[id],st=wzPill(R);L.push(wzNice(id)+(R&&R.type?' ('+wzType(R.type)+')':'')+': '+st[0]);for(const n of wzNotes(R))L.push('    '+n)}
  L.push('','ROOM CHECK');if(WZ.room)L.push(...(WZ.room.length?WZ.room:['No strong problems found.']));else L.push('Not run.');
  L.push('','CHANGES SENT TO THE MIXER IN THIS SESSION');if(act.length)for(const a of act.slice().reverse())L.push(new Date(a.t*1000).toLocaleTimeString()+'  '+a.text);else L.push('None.');
  const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([L.join('\n')],{type:'text/plain'}));a.download='SoundCheck-soundcheck-sheet.txt';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),2000);say('Saved SoundCheck-soundcheck-sheet.txt to your downloads.')}
+
+// ===== R20: PDF report for the guided soundcheck. A small PDF writer: no libraries, and nothing leaves the computer. =====
+// Character widths of Helvetica and Helvetica Bold (1/1000 of the text size) for the printable ASCII characters 32 to 126.
+const PDF_WR=[278,278,355,556,556,889,667,191,333,333,389,584,278,333,278,278,556,556,556,556,556,556,556,556,556,556,278,278,584,584,584,556,1015,667,667,722,722,667,611,778,722,278,500,667,556,833,722,778,667,778,722,667,611,722,667,944,667,667,611,278,278,278,469,556,333,556,556,500,556,556,278,556,556,222,222,500,222,833,556,556,556,556,333,500,278,556,500,722,500,500,500,334,260,334,584],PDF_WB=[278,333,474,556,556,889,722,238,333,333,389,584,278,333,278,278,556,556,556,556,556,556,556,556,556,556,333,333,584,584,584,611,975,722,722,722,722,667,611,778,722,278,556,722,611,833,722,778,667,778,722,667,611,722,667,944,667,667,611,333,278,333,584,556,333,556,611,556,611,556,333,611,611,278,278,556,278,889,611,611,611,611,389,556,333,611,556,778,556,556,500,389,280,389,584];
+function pdfReport(D){
+ const PW=595.28,PH=841.89,M=46,CW=PW-2*M,BOT=64;
+ const NAVY='#0b2a6f',CYAN='#1fb4ff',INK='#111827',GREY='#4b5563',MUTE='#6b7280',RULE='#d1d5db',PANEL='#f3f4f6';
+ const TONE={ok:['#15803d','#dcfce7'],chg:['#b45309','#fef3c7'],fault:['#b91c1c','#fee2e2'],skip:['#4b5563','#e5e7eb']};
+ const MAP={'\u2013':'-','\u2014':'-','\u2212':'-','\u2018':"'",'\u2019':"'",'\u201c':'"','\u201d':'"','\u2026':'...','\u2192':'->','\u2022':'*','\u00b7':'*','\u00a0':' ','\u2009':' ','\u202f':' '};
+ // Only characters the PDF's standard fonts can show are kept. Accented letters are kept; anything else becomes its plain letter or a question mark.
+ const san=s=>{let o='';for(const ch of String(s==null?'':s)){const k=ch.codePointAt(0);
+  if(MAP[ch]!==undefined)o+=MAP[ch];else if(k>=32&&k<=126)o+=ch;else if(k>=161&&k<=255)o+=ch;else if(k===9||k===10||k===13)o+=' ';
+  else{const b=ch.normalize('NFD').charAt(0),q=b.charCodeAt(0);o+=(q>=32&&q<=126)?b:'?'}}return o};
+ const wid=(ch,b)=>{const k=ch.charCodeAt(0);if(k>=32&&k<=126)return(b?PDF_WB:PDF_WR)[k-32];const q=ch.normalize('NFD').charCodeAt(0);return(q>=32&&q<=126)?(b?PDF_WB:PDF_WR)[q-32]:(b?611:556)};
+ const tw=(s,z,b)=>{let n=0;for(const ch of s)n+=wid(ch,b);return n*z/1000};
+ const rgb=h=>{const n=parseInt(h.slice(1),16);return[(n>>16&255)/255,(n>>8&255)/255,(n&255)/255].map(v=>v.toFixed(3)).join(' ')};
+ const f2=n=>String(Math.round(n*100)/100);
+ const esc=s=>{let o='';for(const ch of s){const k=ch.charCodeAt(0);o+=(ch=='('||ch==')'||ch=='\\')?'\\'+ch:(k>126?'\\'+k.toString(8).padStart(3,'0'):ch)}return o};
+ const pages=[];let ops,y;
+ const Y=v=>f2(PH-v);
+ const newPage=()=>{ops=[];pages.push(ops);y=pages.length==1?0:52};
+ const text=(x,yb,s,z,o)=>{o=o||{};ops.push('BT /'+(o.b?'F2':'F1')+' '+f2(z)+' Tf '+rgb(o.c||INK)+' rg '+f2(x)+' '+Y(yb)+' Td ('+esc(san(s))+') Tj ET')};
+ const textR=(xr,yb,s,z,o)=>text(xr-tw(san(s),z,o&&o.b),yb,s,z,o);
+ const rect=(x,yt,w,h,c)=>ops.push(rgb(c)+' rg '+f2(x)+' '+Y(yt+h)+' '+f2(w)+' '+f2(h)+' re f');
+ const rr=(x,yt,w,h,r,c)=>{r=Math.min(r,w/2,h/2);const k=.5523*r,xr=x+w,yb=PH-yt-h,yt2=PH-yt;
+  ops.push(rgb(c)+' rg '+[f2(x+r),f2(yb),'m',f2(xr-r),f2(yb),'l',f2(xr-r+k),f2(yb),f2(xr),f2(yb+r-k),f2(xr),f2(yb+r),'c',f2(xr),f2(yt2-r),'l',f2(xr),f2(yt2-r+k),f2(xr-r+k),f2(yt2),f2(xr-r),f2(yt2),'c',f2(x+r),f2(yt2),'l',f2(x+r-k),f2(yt2),f2(x),f2(yt2-r+k),f2(x),f2(yt2-r),'c',f2(x),f2(yb+r),'l',f2(x),f2(yb+r-k),f2(x+r-k),f2(yb),f2(x+r),f2(yb),'c','h f'].join(' '))};
+ const rule=(x1,x2,yt,c,wd)=>ops.push(rgb(c)+' RG '+f2(wd||.6)+' w '+f2(x1)+' '+Y(yt)+' m '+f2(x2)+' '+Y(yt)+' l S');
+ const wrap=(s,z,b,mw)=>{const out=[];for(const para of String(s==null?'':s).split('\n')){let line='';
+  for(const w of san(para).split(' ').filter(Boolean)){const cand=line?line+' '+w:w;
+   if(tw(cand,z,b)<=mw){line=cand;continue}
+   if(line){out.push(line);line=''}
+   if(tw(w,z,b)<=mw){line=w;continue}
+   let p='';for(const ch of w){if(p&&tw(p+ch,z,b)>mw){out.push(p);p=ch}else p+=ch}line=p}
+  out.push(line)}return out};
+ const need=h=>{if(y+h>PH-BOT)newPage()};
+ const chip=(x,yt,label,tone)=>{const t=TONE[tone]||TONE.skip,w=tw(san(label),7.5,true)+14;rr(x,yt,w,14,7,t[1]);text(x+7,yt+10.2,label,7.5,{b:1,c:t[0]});return w};
+ const chipW=label=>tw(san(label),7.5,true)+14;
+ const H2=(t,extra)=>{need(46+(extra||0));y+=8;text(M,y+12,t,12.5,{b:1,c:NAVY});rect(M,y+18,CW,1.2,'#c7d2e6');y+=30};
+ const para=(s,z,c,b)=>{for(const l of wrap(s,z||9.5,!!b,CW)){need(14);text(M,y+10,l,z||9.5,{c:c||INK,b:!!b});y+=(z||9.5)*1.34}y+=4};
+ const bullet=(s,c,z)=>{z=z||9.5;for(const[i,l]of wrap(s,z,false,CW-14).entries()){need(14);if(!i)rect(M+2,y+4.4,3,3,c||GREY);text(M+12,y+10,l,z,{c:INK});y+=z*1.34}y+=2};
+ const d=D.when instanceof Date?D.when:new Date();
+ const dateStr=d.toLocaleDateString('en-GB',{weekday:'long',day:'numeric',month:'long',year:'numeric'})+', '+d.toLocaleTimeString('en-GB',{hour:'2-digit',minute:'2-digit'});
+ const chans=D.channels||[];
+
+ newPage();
+ // header band with the logo (spectrum bars, one ringing peak in cyan)
+ rect(0,0,PW,92,NAVY);rect(0,92,PW,3,CYAN);
+ [14,22,31,40,27,19,12].forEach((h,i)=>rr(M+i*8,68-h,5,h,2.5,i==3?CYAN:'#ffffff'));
+ text(M+66,40,'SOUND CHECK',10,{b:1,c:'#9cc3ff'});text(M+66,68,'Soundcheck report',24,{b:1,c:'#ffffff'});
+ textR(PW-M,40,dateStr,10,{c:'#ffffff'});textR(PW-M,56,'Software revision '+(D.rev||''),8.5,{c:'#9cc3ff'});
+ y=116;
+
+ // who, where, what with
+ const info=[['EVENT OR VENUE',D.venue||'Not given'],['MIXER',(D.mixer||'Not given')+(D.demo?' (demo)':'')],['PREPARED BY',D.by||'Not given'],
+  ['MODE',D.allow?'Allow changes was on, so Sound Check could set gain and cut feedback. Every change is listed below.':'Allow changes was off. Sound Check only listened and made no changes to the mixer.']];
+ const colW=(CW-24)/2;
+ for(let i=0;i<info.length;i+=2){const a=info[i],b=info[i+1],la=wrap(a[1],10,false,colW),lb=wrap(b[1],10,false,colW),n=Math.max(la.length,lb.length);
+  need(26+n*13);text(M,y+8,a[0],7.5,{b:1,c:MUTE});text(M+colW+24,y+8,b[0],7.5,{b:1,c:MUTE});
+  la.forEach((l,k)=>text(M,y+22+k*13,l,10));lb.forEach((l,k)=>text(M+colW+24,y+22+k*13,l,10));y+=22+n*13+8}
+
+ // the numbers
+ const cnt={ok:0,bad:0,skip:0,fixed:0};chans.forEach(c=>{if(c.tone=='ok'){cnt.ok++;if(c.label=='FIXED')cnt.fixed++}else if(c.tone=='skip')cnt.skip++;else cnt.bad++});
+ const checked=cnt.ok+cnt.bad;
+ y+=4;need(96);
+ const bw=(CW-30)/4;
+ [['Channels checked',checked,INK],['All good',cnt.ok,TONE.ok[0]],['Need a change',cnt.bad,cnt.bad?TONE.fault[0]:GREY],['Skipped or not checked',cnt.skip,GREY]].forEach((b,i)=>{
+  const x=M+i*(bw+10);rr(x,y,bw,52,6,PANEL);text(x+12,y+31,String(b[1]),22,{b:1,c:b[2]});text(x+12,y+45,b[0],8,{c:GREY})});
+ y+=52+16;
+ const verdict=!checked?'No channels were checked.':cnt.bad?cnt.bad+' of '+checked+' checked channel'+(checked>1?'s':'')+(cnt.bad>1?' still need':' still needs')+' a change on the mixer.':(checked>1?'All '+checked+' channels checked are good.':'The channel checked is good.')+(cnt.fixed?' ('+cnt.fixed+' fixed during the soundcheck.)':'');
+ text(M,y+10,verdict,11,{b:1,c:cnt.bad?TONE.fault[0]:TONE.ok[0]});y+=24;
+
+ // table
+ H2('Channels at a glance');
+ const cw=[148,118,CW-266];
+ const th=()=>{rect(M,y,CW,16,PANEL);text(M+6,y+11,'CHANNEL',7.5,{b:1,c:MUTE});text(M+cw[0]+6,y+11,'RESULT',7.5,{b:1,c:MUTE});text(M+cw[0]+cw[1]+6,y+11,'WHAT WAS FOUND OR DONE',7.5,{b:1,c:MUTE});y+=16};
+ need(60);th();
+ for(const c of chans){
+  const nl=wrap(c.name+(c.type?' ('+c.type+')':''),9.5,true,cw[0]-12),tl=wrap(c.notes&&c.notes.length?c.notes.join('; '):(c.tone=='skip'?'':'Nothing to report.'),9,false,cw[2]-10);
+  const h=Math.max(nl.length*12,tl.length*11.5,16)+10;
+  if(y+h>PH-BOT){newPage();th()}
+  nl.forEach((l,k)=>text(M+6,y+14+k*12,l,9.5,{b:1}));
+  chip(M+cw[0]+6,y+5,c.label,c.tone);
+  tl.forEach((l,k)=>text(M+cw[0]+cw[1]+6,y+14+k*11.5,l,9,{c:GREY}));
+  y+=h;rule(M,M+CW,y,RULE,.5)}
+ y+=6;
+
+ // details of each channel that was checked
+ const blocks=chans.filter(c=>c.tone!='skip').map(c=>{const rows=[];
+  for(const f of(c.facts||[]))rows.push({lines:wrap(f.t,9.5,false,CW-26),z:9.5,bullet:f.c=='warn'?TONE.chg[0]:f.c=='ok'?TONE.ok[0]:GREY});
+  if(c.applied&&c.applied.length)rows.push({lines:wrap('Changes made: '+c.applied.join('; ')+'.',9.5,true,CW-26),z:9.5,b:1,bullet:NAVY});
+  if(c.tips&&c.tips.length){rows.push({lines:['Tone tips (suggestions only, not applied automatically)'],z:8.5,b:1,c:MUTE,gap:1});for(const t of c.tips)rows.push({lines:wrap(t,8.5,false,CW-26),z:8.5,c:GREY,bullet:'#9ca3af'})}
+  if(c.checks>1)rows.push({lines:['Checked '+c.checks+' times.'],z:8.5,c:MUTE});
+  return{c,rows,total:22+rows.reduce((a,r)=>a+r.lines.length*r.z*1.34+(r.gap?r.gap:3),0)}});
+ if(blocks.length){H2('Channel details',Math.min(blocks[0].total,PH-BOT-120));
+  for(const B of blocks){const c=B.c,rows=B.rows,col=(TONE[c.tone]||TONE.skip)[0];
+   need(B.total<PH-BOT-70?B.total:30+(rows.length?rows[0].lines.length*12.7+3:0));      // keep a channel together on one page when it fits; split it only if it is longer than a page
+   const w=chipW(c.label);
+   text(M+12,y+13,c.name,11.5,{b:1});if(c.type)text(M+12+tw(san(c.name),11.5,true)+8,y+13,c.type,8.5,{c:MUTE});chip(M+CW-w,y+1,c.label,c.tone);
+   rect(M,y,3,20,col);y+=22;
+   for(const r of rows){const lh=r.z*1.34,h=r.lines.length*lh+(r.gap?r.gap:3);
+    if(y+h>PH-BOT){newPage()}
+    rect(M,y,3,h,col);
+    r.lines.forEach((l,k)=>{if(r.bullet&&!k)rect(M+12,y+4.6,3,3,r.bullet);text(M+(r.bullet?22:12),y+9.4+k*lh,l,r.z,{b:r.b,c:r.c||INK})});
+    y+=h}
+   y+=12}}
+
+ // room, changes, notes
+ H2('Room check');
+ if(D.room===null||D.room===undefined)para('Not run in this soundcheck.',9.5,GREY);
+ else if(!D.room.length)para('No strong problem frequencies were found.');
+ else for(const r of D.room)bullet(r,TONE.chg[0]);
+ H2('Changes sent to the mixer in this session');
+ if(D.act&&D.act.length){for(const a of D.act){const l=wrap(a.text,9.5,false,CW-62);need(l.length*13+4);text(M,y+10,a.time,8.5,{b:1,c:MUTE});l.forEach((t,k)=>text(M+62,y+10+k*12.7,t,9.5));y+=l.length*12.7+3}}
+ else para('None. No change was sent to the mixer.',9.5,GREY);
+ need(150);H2('Notes');
+ for(let k=1;k<=6;k++){rule(M,M+CW,y+k*22,RULE,.5)}y+=6*22+6;
+
+ // page furniture, now that the number of pages is known
+ const N=pages.length;
+ pages.forEach((p,i)=>{ops=p;
+  if(i>0){text(M,34,'Soundcheck report'+(D.venue?' - '+D.venue:''),8.5,{b:1,c:NAVY});textR(PW-M,34,dateStr,8.5,{c:MUTE});rule(M,PW-M,42,RULE,.6)}
+  rule(M,PW-M,PH-52,RULE,.6);
+  text(M,PH-40,'Sound Check '+(D.rev||'')+'. Built by Darren Morgan. Copyright (c) 2026 Darren Morgan, PP Records UK. All rights reserved.',7,{c:MUTE});
+  textR(PW-M,PH-40,'Page '+(i+1)+' of '+N,7.5,{b:1,c:GREY});
+  text(M,PH-30,'Not affiliated with, or endorsed by, Behringer, Midas or Music Tribe. Behringer, Midas and X Air are trademarks of their owners.',6.5,{c:'#9ca3af'})});
+
+ // assemble the file: catalog, page tree, two fonts, info, then a page and its content for each page
+ const objs=[];
+ objs.push('<< /Type /Catalog /Pages 2 0 R /Lang (en-GB) >>');
+ objs.push('<< /Type /Pages /Kids ['+pages.map((_,i)=>(6+2*i)+' 0 R').join(' ')+'] /Count '+N+' >>');
+ objs.push('<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding >>');
+ objs.push('<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica-Bold /Encoding /WinAnsiEncoding >>');
+ const p2=n=>String(n).padStart(2,'0');
+ objs.push('<< /Title ('+esc(san('Sound Check - soundcheck report'+(D.venue?' - '+D.venue:'')))+') /Creator (Sound Check '+esc(san(D.rev||''))+') /Producer (Sound Check) /CreationDate (D:'+d.getFullYear()+p2(d.getMonth()+1)+p2(d.getDate())+p2(d.getHours())+p2(d.getMinutes())+p2(d.getSeconds())+') >>');
+ pages.forEach((p,i)=>{const body=p.join('\n');
+  objs.push('<< /Type /Page /Parent 2 0 R /MediaBox [0 0 '+PW+' '+PH+'] /Resources << /Font << /F1 3 0 R /F2 4 0 R >> >> /Contents '+(7+2*i)+' 0 R >>');
+  objs.push('<< /Length '+body.length+' >>\nstream\n'+body+'\nendstream')});
+ let out='%PDF-1.4\n%\xE2\xE3\xCF\xD3\n';const offs=[];
+ objs.forEach((o,i)=>{offs.push(out.length);out+=(i+1)+' 0 obj\n'+o+'\nendobj\n'});
+ const xr=out.length;
+ out+='xref\n0 '+(objs.length+1)+'\n0000000000 65535 f \n'+offs.map(o=>String(o).padStart(10,'0')+' 00000 n \n').join('')+'trailer\n<< /Size '+(objs.length+1)+' /Root 1 0 R /Info 5 0 R >>\nstartxref\n'+xr+'\n%%EOF\n';
+ const u=new Uint8Array(out.length);for(let i=0;i<out.length;i++)u[i]=out.charCodeAt(i)&255;
+ return u}
+// ===== end of the PDF report =====
+function wzReportData(act){
+ const c=(lastLive&&lastLive.conn)||{},rev=(/Code revision: (R\d+)/.exec((document.getElementById('codeRev')||{}).textContent||'')||[])[1]||'';
+ const channels=WZ.sel.map(id=>{const R=WZ.res[id],st=wzPill(R),skipped=!R||R.skipped;
+  return{name:wzNice(id),type:R&&R.type?wzType(R.type):'',label:st[0],tone:st[1].split(' ')[1]||'skip',notes:wzNotes(R),facts:skipped?[]:wzFacts(R),applied:skipped?[]:R.applied.slice(),tips:skipped?[]:R.tone.map(wzTip),checks:R?R.checks:0}});
+ return{when:new Date(),venue:WZ.venue,by:WZ.by,mixer:(c.name||c.model||'')+(c.ip&&c.ip!='demo'?' ('+c.ip+')':''),demo:!!window.SC_DEMO,rev,allow:wzCanFix(),channels,room:WZ.room,
+  act:act.slice().reverse().map(a=>({time:new Date(a.t*1000).toLocaleTimeString('en-GB'),text:a.text}))}}
+async function wzPdf(){
+ if(licBlock())return;
+ let act=[];try{act=(await wzApi('actlog',{})).items||[]}catch(e){}
+ let bytes;try{bytes=pdfReport(wzReportData(act))}catch(e){say('Could not make the PDF report: '+(e&&e.message||e));return}
+ const d=new Date(),nm='SoundCheck-soundcheck-report-'+d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0')+'.pdf';
+ const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([bytes],{type:'application/pdf'}));a.download=nm;a.click();setTimeout(()=>URL.revokeObjectURL(a.href),2000);
+ say('Saved '+nm+' to your downloads.')}
 
 // ----- keeps the room step and the Fix button up to date; only edits text in place -----
 function wzTick(){
@@ -2518,18 +2744,50 @@ function simpleSet(on){document.body.classList.toggle('simple',on);setTxt(bSimpl
 function simpleToggle(){simpleSet(!document.body.classList.contains('simple'))}
 try{if(localStorage.getItem('soundcheck-simple-v1')=='1')simpleSet(true)}catch(e){}
 
-// ----- test clips: save the last 30 seconds of what Sound Check heard -----
-async function clipSave(){clipMsg.textContent='Saving...';
- try{const j=await api('clipsave',{kind:clipKind.value,note:clipNote.value,strip:ch.value,target:shape.value});
-  clipMsg.textContent='Saved '+j.secs+' seconds as '+j.name+' (and a matching .txt note) in the folder '+j.folder+'. Email both files to info@pprecords.co.uk.'}
- catch(e){clipMsg.textContent=String(e&&e.message||e)}}
+// ----- test clips (R20): the 30-second memory is off until the box is ticked, and a clip is only written to a file after Save it -----
+const clipLocal=()=>!!window.SC_DEMO||(['127.0.0.1','localhost'].includes(location.hostname)&&location.protocol=='http:');
+let clipOnNow=false;
+function clipShow(j){j=j||{};clipOnNow=!!j.on;clipOn.checked=clipOnNow;
+ const local=clipLocal();clipOn.disabled=!local;bClipGrab.disabled=!local;bClipOpen.disabled=!local;
+ setTxt(clipState,!local?'Clips can only be kept and saved on the computer that runs Sound Check. This device is only watching.':
+  !clipOnNow?'Off. Sound Check is not keeping any sound.':
+  (j.have>=1?'On. Keeping the last '+Math.min(30,Math.floor(j.have))+' seconds in this computer\'s memory only. ':'On. Nothing is kept yet, because nothing has been heard. Press Listen (or Check this channel) and play. ')+'Nothing is in a file unless you press Save the last 30 seconds and then Save it. Untick the box to throw it all away.');
+ if(!j.held)clipAsk.hidden=true}
+async function clipRefresh(){try{clipShow(await api('clipstate',{}))}catch(e){}}
+async function clipKeepChange(){const want=clipOn.checked;clipMsg.textContent='';
+ try{clipShow(await api('clipkeep',{on:want}))}catch(e){clipOn.checked=!want;clipMsg.textContent=String(e&&e.message||e);clipRefresh()}}
+async function clipGrab(){clipMsg.textContent='';
+ try{clipAskShow(await api('clipgrab',{strip:ch.value,target:shape.value}))}
+ catch(e){clipAsk.hidden=true;clipMsg.textContent=String(e&&e.message||e)}}
+function clipAskShow(j){clipAsk.textContent='';
+ const l=el('div');l.append(el('b','Ready to save: '+j.secs+' seconds. '),document.createTextNode(j.flagged&&j.flagged.length?'Sound Check had flagged: '+j.flagged.join(', ')+'.':'Sound Check had not flagged anything.'));clipAsk.append(l);
+ clipAsk.append(el('div','Save it puts a sound file (.wav) and a small note (.txt) in a folder on this computer. Nothing is sent anywhere. Don\'t save throws this copy away.','mute'));
+ const r=el('div',null,'row'),y=el('button','Save it','pri'),n=el('button','Don\'t save');y.onclick=clipConfirm;n.onclick=clipDiscard;r.append(y,n);clipAsk.append(r);clipAsk.hidden=false}
+async function clipConfirm(){clipMsg.textContent='Saving...';
+ try{const j=await api('clipsave',{kind:clipKind.value,note:clipNote.value});clipAsk.hidden=true;
+  clipMsg.textContent='Saved '+j.secs+' seconds as '+j.name+' (and a matching .txt note) in the folder '+j.folder+'. Email both files to info@pprecords.co.uk.';clipRefresh()}
+ catch(e){clipMsg.textContent=String(e&&e.message||e);clipRefresh()}}
+async function clipDiscard(){try{await api('clipdrop',{});clipAsk.hidden=true;clipMsg.textContent='Not saved. The copy was thrown away.';clipRefresh()}catch(e){clipMsg.textContent=String(e&&e.message||e)}}
+clipPanel.addEventListener('toggle',()=>{if(clipPanel.open)clipRefresh()});
+setInterval(()=>{if(clipPanel.open&&clipOnNow&&clipLocal())clipRefresh()},3000);
 async function clipOpen(){try{const j=await api('clipopen',{});clipMsg.textContent='Opened the folder '+j.folder}catch(e){clipMsg.textContent=String(e&&e.message||e)}}
 
 wzApi('devchans',{}).then(j=>Object.assign(devIn,j.channels||{})).catch(()=>{});
 let quitArm=0,quitGone=false;
 async function quitApp(){const qb=document.getElementById('bQuit');if(!qb||quitGone)return;
  if(!quitArm){quitArm=1;qb.textContent='Quit? Tap again';qb.className='mini hot';setTimeout(()=>{quitArm=0;const b=document.getElementById('bQuit');if(b&&!quitGone){b.textContent='Quit';b.className='mini'}},4000);return}
- quitGone=true;try{await api('quit',{})}catch(e){}document.body.innerHTML='<div style="max-width:560px;margin:60px auto;padding:0 18px;font:20px/1.5 system-ui;color:#e6ecef"><h2>Sound Check has quit.</h2><p>You can close this tab. To use it again, open Sound Check again.</p></div>'}
+ quitGone=true;window.__scGone=true;try{await api('quit',{})}catch(e){}
+ scStopPage();
+ const ov=document.createElement('div');ov.id='quitMsg';ov.style.cssText='position:fixed;left:0;top:0;right:0;bottom:0;z-index:2147483647;background:#0c1114;overflow:auto';
+ ov.innerHTML='<div style="max-width:560px;margin:60px auto;padding:0 18px;font:20px/1.5 system-ui;color:#e6ecef"><h2>Sound Check has quit.</h2><p>You can close this tab. To use it again, open Sound Check again.</p></div>';
+ for(const c of [...document.body.children])c.style.display='none';document.body.append(ov)}
+// Stops everything the page does on its own (microphone, timers, requests) so nothing is left running, or complaining, after the app has closed.
+function scStopPage(){window.__scGone=true;
+ try{if(typeof hearOn!='undefined'&&hearOn)hearStop()}catch(e){}
+ try{if(mic){const k=mic;mic=null;try{k.proc.onaudioprocess=null}catch(e){}try{k.proc.disconnect()}catch(e){}try{k.src.disconnect()}catch(e){}try{k.st.getTracks().forEach(t=>t.stop())}catch(e){}try{k.ac.close()}catch(e){}}}catch(e){}
+ try{const hi=setTimeout(()=>{},0);for(let i=0;i<=hi;i++){clearTimeout(i);clearInterval(i)}}catch(e){}
+ try{window.fetch=()=>new Promise(()=>{})}catch(e){}
+ for(const id of['jsErr','jsLost']){const x=document.getElementById(id);if(x)x.remove()}}
 try{if(['127.0.0.1','localhost'].includes(location.hostname)&&!window.SC_DEMO&&location.protocol=='http:')bQuit.hidden=false}catch(e){}
 </script>"""
 
