@@ -1,0 +1,50 @@
+name: Publish demo website and phone app
+on:
+  workflow_dispatch:
+  push:
+    branches: [main, master]
+    paths:
+      - 'soundcheck.py'
+      - 'demo_sim.js'
+      - 'build_demo.py'
+      - 'phone_engine.js'
+      - 'build_phone.py'
+      - 'icon-*.png'
+      - '.github/workflows/pages.yml'
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+concurrency:
+  group: pages
+  cancel-in-progress: false
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.x'
+      - name: Build the demo and the phone app
+        run: |
+          python3 build_demo.py
+          python3 build_phone.py site
+          mkdir -p site/demo
+          cp SoundCheck-Demo.html site/demo/index.html
+          test -f site/index.html
+          test -f site/demo/index.html
+          ls -R site
+      - uses: actions/configure-pages@v5
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: site
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@v4
