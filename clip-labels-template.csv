@@ -1,0 +1,7 @@
+file,what_was_happening,frequency_hz,source,notes
+#Lines that start with # are ignored. Copy these examples and change them. One line per clip. The file name needs no .wav.
+#example-feedback,feedback,2500,vocal,"Left monitor, singer stepped towards it"
+#example-clean-organ,nothing,,vocal,"Held organ chord, no problem"
+#example-hum-and-boom,hum;boom,50,vocal,"Ground loop buzz, and the singer was very close to the mic"
+#WORDS FOR what_was_happening: nothing (or clean), feedback, hum, boom, mud, sibilance, rumble, hiss, clipping, crackle, silent, quiet. Use ; between several.
+#frequency_hz: only for feedback or hum, if you know it (leave empty if not). source: vocal, speech or full (empty means vocal).

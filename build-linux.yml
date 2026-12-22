@@ -1,0 +1,99 @@
+name: Build Linux app
+on:
+  workflow_dispatch:
+jobs:
+  build:
+    runs-on: ubuntu-22.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: {python-version: "3.12"}
+      - run: sudo apt-get update && sudo apt-get install -y libportaudio2
+      - run: pip install numpy sounddevice pyinstaller certifi
+      - run: pyinstaller --onefile --name SoundCheck --collect-data certifi mac_app.py
+      - name: Smoke test the built app (demo mode)
+        env:
+          SOUNDCHECK_NO_BROWSER: '1'
+        run: |
+          printf '\nXR18\nn\n' | ./dist/SoundCheck > run.log 2>&1 &
+          PID=$!
+          OK=0
+          for i in $(seq 1 40); do
+            curl -sf http://127.0.0.1:8765/api/devices > /dev/null && OK=1 && break
+            sleep 1
+          done
+          PAGE=$(curl -sf http://127.0.0.1:8765/ || true)
+          echo "$PAGE" | grep -q "Darren Morgan" || { echo "The page has no copyright. Old files in the repo?"; OK=0; }
+          echo "$PAGE" | grep -q "Monitor feedback assistant" || { echo "The page is the OLD version."; OK=0; }
+          echo "$PAGE" | grep -q "Guided soundcheck" || { echo "The page is the OLD version (no guided soundcheck)."; OK=0; }
+          curl -sf -X POST -H "X-Stagehand: 1" -d '{"strip":"ch01","target":"vocal"}' http://127.0.0.1:8765/api/live | grep -q '"levels"' || { echo "No level engine."; OK=0; }
+          curl -sf -X POST -H "X-Stagehand: 1" -d '{}' http://127.0.0.1:8765/api/licence | grep -q '"mode"' || { echo "No licence check. Old files in the repo?"; OK=0; }
+          kill $PID 2>/dev/null || true
+          cat run.log
+          test "$OK" = 1
+      - name: Package
+        run: |
+          mkdir SoundCheck-Linux
+          cp dist/SoundCheck SoundCheck-Linux/SoundCheck
+          chmod +x SoundCheck-Linux/SoundCheck
+          cp icon-512.png SoundCheck-Linux/SoundCheck.png
+          cp COPYRIGHT.txt SoundCheck-Linux/COPYRIGHT.txt
+          cat > SoundCheck-Linux/install.sh <<'EOS'
+          #!/bin/sh
+          # Installs Sound Check for this user only (no sudo needed) and adds it to your applications menu.
+          set -e
+          DIR="$(cd "$(dirname "$0")" && pwd)"
+          DEST="$HOME/.local/share/soundcheck"
+          mkdir -p "$DEST" "$HOME/.local/share/applications"
+          cp "$DIR/SoundCheck" "$DIR/SoundCheck.png" "$DIR/COPYRIGHT.txt" "$DEST/"
+          chmod +x "$DEST/SoundCheck"
+          cat > "$HOME/.local/share/applications/soundcheck.desktop" <<EOD
+          [Desktop Entry]
+          Type=Application
+          Name=Sound Check
+          Comment=Live-sound assistant for Behringer and Midas X Air mixers
+          Exec=$DEST/SoundCheck
+          Icon=$DEST/SoundCheck.png
+          Terminal=true
+          Categories=AudioVideo;Audio;
+          EOD
+          echo "Installed. Look for Sound Check in your applications menu, or run: $DEST/SoundCheck"
+          if ! ldconfig -p 2>/dev/null | grep -q libportaudio; then
+            echo
+            echo "One more step: Sound Check needs the PortAudio library to hear audio."
+            echo "  Ubuntu, Debian, Mint:  sudo apt install libportaudio2"
+            echo "  Fedora:                sudo dnf install portaudio"
+            echo "  Arch:                  sudo pacman -S portaudio"
+          fi
+          EOS
+          chmod +x SoundCheck-Linux/install.sh
+          cat > SoundCheck-Linux/README-Linux.txt <<'EOT'
+          SOUND CHECK for Linux (64-bit Intel/AMD) - version 1.0 (build 1). Built by Darren Morgan.
+          Copyright (c) 2026 Darren Morgan, PP Records UK. All rights reserved.
+
+          1. Unpack the download (right-click > Extract, or: tar xzf SoundCheck-Linux.tar.gz).
+          2. Install the audio library once:
+               Ubuntu, Debian, Mint:  sudo apt install libportaudio2
+               Fedora:                sudo dnf install portaudio
+               Arch:                  sudo pacman -S portaudio
+          3. Open a terminal in the SoundCheck-Linux folder and run:  ./install.sh
+             Then start Sound Check from your applications menu.
+             (Or skip the install and just run:  ./SoundCheck )
+          4. A terminal window opens (keep it open) and your browser opens on the Sound Check start page.
+             Choose Demo, Microphone only, Find my mixer for me, or I know my mixer's IP address, then press
+             Start Sound Check. If no browser opens by itself, the terminal asks the same questions instead:
+             type find to search for your mixer, or its IP address, or mic to use a microphone, or press Return for the demo.
+          5. Keep the terminal window open. Closing it quits Sound Check.
+          6. If your firewall blocks the iPad link: sudo ufw allow 8765/tcp
+
+          Built on Ubuntu 22.04. It should run on most current 64-bit Linux desktops.
+
+          Not affiliated with, or endorsed by, Behringer, Midas or Music Tribe.
+          Behringer, Midas and X Air are trademarks of their respective owners.
+          EOT
+          tar czf SoundCheck-Linux.tar.gz SoundCheck-Linux
+      - uses: actions/upload-artifact@v4
+        with:
+          name: SoundCheck-Linux-build${{ github.run_number }}
+          path: SoundCheck-Linux.tar.gz
+          if-no-files-found: error

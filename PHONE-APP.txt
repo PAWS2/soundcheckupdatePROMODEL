@@ -1,0 +1,27 @@
+SOUND CHECK FOR PHONE (iPhone, iPad, Android): no Mac, no mixer, no Xcode
+=========================================================================
+A web app that listens with the phone's own microphone and shows the spectrum, feedback (ringing), problems
+(clipping, hum, hiss, rumble, crackle, silent mic) and tone advice. All the analysis runs on the phone.
+It cannot control a mixer (a phone's browser cannot talk to the mixer), so the Guided soundcheck is not in the
+phone app. Use the Mac, Windows or Linux app for that.
+
+PUT IT ONLINE (free, needs the internet only this one time)
+1. In your GitHub repo, make sure the main folder has these files (the upload steps put them there):
+   soundcheck.py  demo_sim.js  build_demo.py  phone_engine.js  build_phone.py  icon-180.png  icon-192.png  icon-512.png
+2. Settings > Pages > Source: choose "GitHub Actions".
+3. The file .github/workflows/pages.yml must exist (the START-HERE steps create it).
+4. Actions tab > "Publish demo website and phone app" > Run workflow. Wait for the green tick.
+5. Your phone app is at   https://YOURNAME.github.io/REPONAME/    (the demo is the same address plus /demo/)
+   YOURNAME is your GitHub name and REPONAME is the repository name.
+
+USE IT
+1. Open that address in Safari (iPhone and iPad) or Chrome (Android).
+2. Tap "Listen with this device's mic", allow the microphone, make some sound.
+3. Tap "Check the sound (10 s)" for tone advice. "Problems found" fills in by itself.
+4. Add to Home Screen: Safari > Share button > Add to Home Screen. It opens full screen like an app,
+   with the Sound Check icon. After the first visit it also works with no internet (the phone keeps a copy).
+
+NOTES
+- The microphone only works on the https address, not from a downloaded file.
+- Choose a source (Lead vocal, Kick ...) before pressing Check the sound.
+- If it stops loading after an update: close the app fully and open it again.

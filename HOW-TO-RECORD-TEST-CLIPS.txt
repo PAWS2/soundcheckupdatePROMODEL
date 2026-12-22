@@ -1,0 +1,94 @@
+HOW TO RECORD TEST CLIPS FOR SOUND CHECK
+========================================
+
+WHY
+Sound Check listens for feedback, hum, boomy or harsh sound and other problems. So far it has only been
+tested on computer-made sounds. To make it better (fewer false alarms, fewer missed problems) it needs REAL
+recordings from real rooms, each with a note of what was really happening. Your clips are what teach it.
+
+WHAT YOU NEED
+Sound Check version R19 or newer, and a microphone (or your mixer). About two minutes per clip.
+No recording equipment and no extra software.
+(The demo cannot save clips, because it has no real sound. Use "Microphone only" or connect your mixer.)
+
+
+THE EASY WAY: SOUND CHECK SAVES THE CLIP FOR YOU
+1. Start Sound Check as usual. "Microphone only" is fine.
+2. Press Listen (or Check this channel) so Sound Check is hearing the sound.
+3. Make the sound you want to record and keep going for at least 10 seconds.
+   Sound Check keeps the last 30 seconds of what it heard.
+4. Press the More tab and open "Test clips: save what Sound Check heard".
+5. Under "What happened" choose one:
+      Sound Check was right ......... it warned you, and the warning was correct
+      False alarm ................... it warned about something that was not a problem
+      It missed a problem ........... something was wrong and it said nothing
+      Just saving this sound ........ you are not sure, or nothing was wrong and it said nothing
+6. In the box, write what was really happening, in a few words.
+   For feedback, say roughly where it was. Example:  feedback at about 2.5 kHz from the left monitor
+   For a clean clip, say what it was. Example:  held organ chord, no problem
+7. Press "Save the last 30 seconds". Sound Check tells you what it saved.
+   Press "Show the clips folder" to open it. (It is the folder  SoundCheck > clips  inside your home folder.)
+   Each clip is TWO files with the same name: a .wav (the sound) and a .txt (your note, and what Sound Check flagged).
+8. Send BOTH files for each clip. Email them to info@pprecords.co.uk, or attach them in the chat.
+   Clips stay on your computer until you send them.
+
+If it says "There is not enough sound to save yet": press Check this channel (or Listen), play for at least
+3 seconds, then save again.
+
+
+BEFORE YOU RECORD
+- Ask the people you are recording for their OK, and only send clips you are happy to share.
+  A clip holds everything the microphone heard, including voices and conversation.
+- Making feedback on purpose: keep the level LOW, keep a hand on the fader, and stop at the first ring.
+  Never put your ear near a speaker or monitor while you do this. Feedback can hurt your hearing and damage speakers.
+- Honest notes matter more than perfect clips. If you are not sure what was happening, say so.
+
+
+WHAT TO RECORD
+Start with 8 to 10 clips and go up to 20 or more if you can. Each one at least 30 seconds.
+The mix of clean clips and problem clips is important, so please do some of each.
+
+A. CLEAN SOUND. Sound Check should say nothing.
+   Choose "Just saving this sound", or "False alarm" if it warned.
+   [ ]  1. Someone talking normally into a microphone.
+   [ ]  2. A singer holding long notes.
+   [ ]  3. A held organ, keyboard or synth chord.
+   [ ]  4. A held note on a violin, flute, sax, or a whistle.
+   [ ]  5. Acoustic guitar: strumming, then a held note.
+   [ ]  6. A full band at normal rehearsal level (one minute).
+   [ ]  7. Drums on their own.
+   [ ]  8. Bass guitar or synth bass on its own, including low notes.
+   [ ]  9. A choir, or two singers holding a harmony.
+
+B. REAL PROBLEMS. Sound Check should warn.
+   Choose "Sound Check was right", or "It missed a problem" if it stayed quiet.
+   [ ] 10. Feedback building up slowly from a vocal microphone and a monitor (read the safety note above).
+   [ ] 11. Feedback that starts fast, a sudden whoosh. Stop it at once.
+   [ ] 12. A low "howl" feedback and a high "squeal" feedback, if you can make both.
+   [ ] 13. A boomy vocal (the singer very close to the microphone).
+   [ ] 14. A muddy mix: too much boxy low-middle.
+   [ ] 15. A harsh, sibilant vocal: a bright microphone, lots of "sss".
+   [ ] 16. Mains hum or buzz, for example a ground loop through a guitar amp or a DI box.
+   [ ] 17. Rumble or handling noise: knock the microphone stand, or wind, or stage vibration.
+   [ ] 18. Hiss: a noisy microphone, or high gain with nothing playing.
+   [ ] 19. Clipping: shout into a microphone with the gain too high.
+   [ ] 20. Crackle: wiggle a loose or bad cable.
+   [ ] 21. A muted or unplugged channel: 15 seconds of silence.
+
+
+NAMES
+Sound Check names each clip by date and time, for example  clip-2026-12-22-180252.wav .
+You do not need to rename anything. The note in the box is what matters.
+
+
+IF YOU CANNOT RUN SOUND CHECK WHERE THE SOUND IS
+Record with your phone (iPhone: Voice Memos, Android: Recorder) at a normal listening position and send the file
+as it is. (.m4a is fine.) In your message say, for each file, what was happening and roughly when, for example
+"feedback starts about 12 seconds in, around 2 kHz".
+These clips can still be used, but they cannot label themselves, so your message is essential.
+
+
+WHAT HAPPENS NEXT
+Each clip is played back through Sound Check's listening engine on a computer and compared with your note:
+what it found, what it missed, and which warnings were false alarms. The settings are only changed when several
+clips agree, and every change is checked again against all the clips.
