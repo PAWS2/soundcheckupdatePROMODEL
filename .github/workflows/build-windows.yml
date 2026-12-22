@@ -1,0 +1,78 @@
+name: Build Windows app
+on:
+  workflow_dispatch:
+jobs:
+  build:
+    runs-on: windows-latest
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: {python-version: "3.12"}
+      - run: pip install numpy sounddevice pyinstaller certifi
+      - run: pyinstaller --onefile --name SoundCheck --icon SoundCheck.ico --collect-all _sounddevice_data --collect-data certifi mac_app.py
+      - name: Smoke test the built app (demo mode)
+        continue-on-error: true
+        env:
+          SOUNDCHECK_NO_BROWSER: '1'
+          PYTHONIOENCODING: utf-8
+        run: |
+          ls -la dist
+          printf '\nXR18\nn\n' | ./dist/SoundCheck.exe > run.log 2>&1 &
+          OK=0
+          for i in $(seq 1 60); do
+            if curl -s -m 3 http://127.0.0.1:8765/api/devices > /dev/null; then OK=1; echo "Server answered after $i seconds"; break; fi
+            sleep 1
+          done
+          if [ "$OK" != 1 ]; then echo "CHECK FAILED: the app did not answer on port 8765 within 60 seconds"; fi
+          # the page is saved to a file and searched there: piping a big page into grep -q can fail under this step's pipefail
+          curl -s -m 10 http://127.0.0.1:8765/ > page.html || true
+          echo "Page length: $(wc -c < page.html)"
+          if grep -q "Darren Morgan" page.html; then echo "check ok: copyright"; else echo "CHECK FAILED: no copyright text in the page"; OK=0; fi
+          if grep -q "Monitor feedback assistant" page.html; then echo "check ok: current page"; else echo "CHECK FAILED: the page is the old version"; OK=0; fi
+          if grep -q "Guided soundcheck" page.html; then echo "check ok: guided soundcheck"; else echo "CHECK FAILED: the page is the old version (no guided soundcheck)"; OK=0; fi
+          if curl -s -m 10 -X POST -H "X-Stagehand: 1" -d '{"strip":"ch01","target":"vocal"}' http://127.0.0.1:8765/api/live | grep -q '"levels"'; then echo "check ok: level engine"; else echo "CHECK FAILED: no level engine answer"; OK=0; fi
+          if curl -s -m 10 -X POST -H "X-Stagehand: 1" -d '{}' http://127.0.0.1:8765/api/licence | grep -q '"mode"'; then echo "check ok: licence check"; else echo "CHECK FAILED: no licence check in this build"; OK=0; fi
+          echo "---- running processes ----"
+          tasklist | grep -i soundcheck || echo "SoundCheck.exe is NOT running"
+          echo "---- listening ports ----"
+          netstat -an | grep 8765 || echo "nothing is listening on 8765"
+          taskkill //F //IM SoundCheck.exe || true
+          echo "---- app output (run.log) ----"
+          cat run.log
+          echo "---- end ----"
+          test "$OK" = 1
+      - name: Package
+        run: |
+          mkdir pkg
+          cp dist/SoundCheck.exe pkg/SoundCheck.exe
+          cp COPYRIGHT.txt pkg/COPYRIGHT.txt
+          cat > pkg/README-Windows.txt <<'EOT'
+          SOUND CHECK for Windows - version 1.0 (build 1). Built by Darren Morgan.
+          Copyright (c) 2026 Darren Morgan, PP Records UK. All rights reserved.
+
+          1. Copy SoundCheck.exe to your Desktop (or anywhere you like).
+          2. Double-click it. A black window opens (keep it open) and your browser opens on the Sound Check start page.
+          3. FIRST TIME ONLY, Windows may say "Windows protected your PC" (SmartScreen).
+             Click "More info", then "Run anyway". This appears because the app is not yet signed.
+          4. If Windows Defender Firewall asks, tick "Private networks" and click "Allow access".
+             Sound Check needs this to talk to your mixer and to show itself on an iPad.
+          5. On the start page choose how to start: Demo, Microphone only, Find my mixer for me, or I know my
+             mixer's IP address. Then press Start Sound Check. Tick the box if you also want it on an iPad or iPhone.
+             If no browser opens by itself, the black window asks the same questions instead: type find to search
+             for your mixer, or its IP address, or mic to use a microphone, or press Return for the demo.
+          6. Keep the black window open while you use Sound Check. Closing it quits Sound Check.
+
+          Some antivirus programs wrongly warn about new, unsigned apps. If yours does, tell us:
+          info@pprecords.co.uk
+
+          Not affiliated with, or endorsed by, Behringer, Midas or Music Tribe.
+          Behringer, Midas and X Air are trademarks of their respective owners.
+          EOT
+      - uses: actions/upload-artifact@v4
+        with:
+          name: SoundCheck-Windows-build${{ github.run_number }}
+          path: pkg/*
+          if-no-files-found: error
