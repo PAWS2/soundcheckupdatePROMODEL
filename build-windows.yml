@@ -11,7 +11,7 @@ jobs:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
         with: {python-version: "3.12"}
-      - run: pip install numpy sounddevice pyinstaller certifi
+      - run: pip install numpy sounddevice pyinstaller certifi cryptography
       - run: pyinstaller --onefile --name SoundCheck --icon SoundCheck.ico --collect-all _sounddevice_data --collect-data certifi mac_app.py
       - name: Smoke test the built app (demo mode)
         continue-on-error: true
@@ -34,6 +34,8 @@ jobs:
           if grep -q "Monitor feedback assistant" page.html; then echo "check ok: current page"; else echo "CHECK FAILED: the page is the old version"; OK=0; fi
           if grep -q "Guided soundcheck" page.html; then echo "check ok: guided soundcheck"; else echo "CHECK FAILED: the page is the old version (no guided soundcheck)"; OK=0; fi
           if grep -q "Save PDF report" page.html; then echo "check ok: PDF report (R20)"; else echo "CHECK FAILED: the page is R19 or older (no PDF report)"; OK=0; fi
+          if grep -q "X32 beta" page.html; then echo "check ok: X32 and M32 (R21)"; else echo "CHECK FAILED: the page is R20 or older (no X32 and M32 support)"; OK=0; fi
+          if grep -q "Keep screen on" page.html; then echo "check ok: iPad and iPhone features (R22)"; else echo "CHECK FAILED: the page is R21 or older (no Keep screen on)"; OK=0; fi
           if curl -s -m 10 -X POST -H "X-Stagehand: 1" -d '{"strip":"ch01","target":"vocal"}' http://127.0.0.1:8765/api/live | grep -q '"levels"'; then echo "check ok: level engine"; else echo "CHECK FAILED: no level engine answer"; OK=0; fi
           if curl -s -m 10 -X POST -H "X-Stagehand: 1" -d '{}' http://127.0.0.1:8765/api/licence | grep -q '"mode"'; then echo "check ok: licence check"; else echo "CHECK FAILED: no licence check in this build"; OK=0; fi
           echo "---- running processes ----"

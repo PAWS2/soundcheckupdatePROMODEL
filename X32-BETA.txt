@@ -1,0 +1,66 @@
+X32 AND M32 MIXERS (BETA)
+=========================
+Sound Check now also works with the Behringer X32 family (X32, X32 Compact, X32 Producer, X32 Rack, X32 Core) and the
+Midas M32 family (M32, M32R, M32C). The X Air mixers (XR12, XR16, XR18, X18, MR12, MR18) work as before.
+
+THIS PART IS BETA. PLEASE READ THIS FIRST
+  I do not have an X32 or an M32, so I could not try it on a real one. I wrote it from the published X32 network
+  protocol and tested it against a pretend X32 that I also wrote. That proves the program does what I meant. It does not
+  prove that a real console answers in exactly the same way. So the first real test is a test: start listen-only, keep
+  the PA off or muted, and tell me what you see (the list at the bottom says what to send).
+
+WHAT SHOULD WORK
+  - Finding the mixer on the network, or typing its IP address.
+  - All 72 strips: channels 1 to 32, aux inputs 1 to 8, FX returns 1 to 8, buses 1 to 16, matrices 1 to 6, Main LR and Mono.
+    Their names, faders, on/off switches and EQ.
+  - The same features as with an X Air: spectrum and problems, feedback finder, EQ cut suggestions, Auto gain, the
+    Guided soundcheck, the PDF report, Undo.
+  - Listen-only by default. Nothing is changed on the mixer unless "Allow changes" is ticked. The same safety limits
+    as before apply: a gain change is never more than 6 dB up in one go, and "Undo last change" puts it back.
+
+WHAT IS DIFFERENT ON AN X32 OR M32
+  1. Channel audio. An X32 does not send channel audio to a computer over USB by itself. That needs the optional X-USB
+     (or X-LIVE) expansion card. With the card fitted the console shows up as a multichannel audio device, like an XR18.
+     Without it, use "Microphone only" on the start page for the spectrum and problems. Auto gain reads the mixer's own
+     input meters over the network, so it does not need the card.
+  2. Auto gain only works when the channel is fed from a mic preamp, either on the X32 itself or on a stage box
+     (AES50). If the channel is fed from USB, a card, an effects return, a bus, or is switched off, Sound Check says so
+     in plain words and does nothing.
+  3. Saved sounds keep the settings but not the preamp gain. (The box "include preamp gains" is hidden on an X32.)
+     Sounds saved on an X32 load on an M32 and the other way round.
+  4. Meters. Sound Check reads the 32 channel input meters from the mixer. It does not read the Main LR or Mono meters.
+  5. The native iPhone app in the ios folder is for X Air only. For an X32 use the computer app, and show it on an iPad,
+     iPhone or Android device with the Share menu.
+
+HOW TO TRY IT ON A REAL X32 OR M32 (about 15 minutes)
+  Before you start: no live sound through the PA. Use a quiet room or headphones.
+  1. On the mixer press SETUP and open the Network page. Write down the IP address. Your computer must be on the same
+     network (a cable, or a Wi-Fi router that the mixer's network socket is plugged into).
+  2. Start Sound Check. On the start page choose  Find my mixer for me  and press  Search the network (3 seconds).
+     If your mixer appears, click it. If not, choose  I know my mixer's IP address  and type the IP address.
+  3. Under  Which mixer model?  choose
+        X32 (Standard, Compact, Producer, Rack or Core) - beta
+     or
+        M32 (Midas M32, M32R or M32C) - beta
+     Press  Start Sound Check.
+  4. Look at the top line of the page. It should say  connected:  and the mixer's name, and end with  (X32 beta).
+     Check three things: the channel names match the mixer; move a fader on the mixer and watch it move in Sound
+     Check; the EQ shown for a channel matches the EQ on the mixer.
+  5. Auto gain, listen-only. Pick a channel that has a microphone or instrument plugged in. Play or sing at the normal
+     level. Open the Tune tab and press  Auto gain (8 s). Sound Check shows the loudest peak it saw and suggests a gain
+     change. Look at that channel's meter on the mixer. The two should be close. If they are not, write down both numbers.
+  6. Changing the mixer (optional, on a spare channel only). Tick  Allow changes. Apply the suggested gain. The gain on the
+     mixer should move by the amount shown. Then press  Undo last change.  It should go back.
+  7. Press  Quit  when you have finished.
+
+WHAT TO SEND ME
+  - The top line of the page (the "connected" line).
+  - The model name and firmware version shown on the mixer's own screen under SETUP.
+  - For step 5: the peak Sound Check showed and what the mixer's own meter showed.
+  - For step 6: how far the gain moved on the mixer compared with the number Sound Check showed.
+  - Any red or orange error message, word for word, and what you pressed just before it.
+  - Anything that looks wrong: a missing channel, a wrong name, a fader that does not move.
+
+TRY X32 MODE WITHOUT AN X32 (optional)
+  The folder tools/pretend-x32 has a pretend X32 that runs on your own computer. It is for looking and for testing only.
+  Its README says how to start it.

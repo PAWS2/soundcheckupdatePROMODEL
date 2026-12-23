@@ -1,0 +1,56 @@
+SOUND CHECK FOR ANDROID
+=======================
+Two ways to use Sound Check on an Android phone or tablet. Both do the same microphone check.
+
+WAY 1: THE PHONE WEB APP (easiest, nothing to build)
+  1. In Chrome on the Android device open the phone app address (it ends in .github.io/ and the name of your repo, see PHONE-APP.txt).
+  2. Chrome menu (the three dots) > Install app (or Add to Home screen). It gets the blue SOUNDCHECK PRO icon.
+  3. Open it, tap  Listen, allow the microphone, and make some sound.
+
+WAY 2: THE ANDROID APP (a real app file, .apk)
+  What it is: the same phone page, packed inside a small Android app. It listens with the phone's microphone and works
+  everything out on the phone. Nothing is sent anywhere. The app can only open its own built-in page: any other web
+  address is refused, and a link in the page opens in the phone's browser instead. It asks for one permission that
+  matters, the microphone. (It also lists the Internet permission because Android's web view needs it to start; the
+  app never uses it.)
+
+  Make the app file (once, on your computer):
+  1. Your repo > Actions tab > on the left choose  Build Android app  > Run workflow > Run workflow.
+  2. Wait about 8 to 12 minutes for the green tick. (The first build takes longest.)
+  3. Click the finished run. At the bottom, under Artifacts, click  SoundCheck-Android  to download it.
+     GitHub wraps it in a zip, so unzip once. You get  SoundCheck-Android.apk.
+
+  Put it on a phone or tablet:
+  1. Get the .apk onto the Android device: email it to yourself, put it in Google Drive, or use a USB cable.
+  2. On the device open the file. Android says it is not allowed to install apps from this source. Tap Settings, switch on
+     "Allow from this source", then go back.
+  3. Tap Install. If Google Play Protect warns that it has not seen the app, tap More details > Install anyway.
+     (That warning is normal: the app is not from the Play Store.)
+  4. Open Sound Check. Tap  Listen. Android asks to allow the microphone: choose  While using the app.
+  5. Check the About box (More tab). It must say  Code revision: R22.
+
+  Needs Android 10 or newer.
+
+WHAT IT CANNOT DO
+  It does not talk to a mixer. To control an X Air, X32 or M32 mixer from an Android device, run Sound Check on a
+  computer and use its Share menu: tick "Show on an iPad, iPhone or Android device", then open the address it shows in
+  Chrome on the Android device.
+  Saving: reports and lists that the page saves go to the Downloads folder on the device (a message says so).
+
+IF A BUILD GOES RED
+  Open the red run, click the red step, and send me the last 20 lines.
+
+THINGS I COULD NOT TEST HERE
+  I cannot build or run an Android app in my workspace. What I did check: the app's code compiles against Android's own
+  interface files (versions 34, 35 and 36), the app's manifest and pictures link correctly, the build settings and the
+  workflow file pass their checkers, and the page inside the app was tried in a browser at a Pixel 7 screen size with a
+  pretend microphone, including saving files through the app's save door. What only a real phone can show: the
+  microphone permission box, the real microphone, saving to Downloads, the round and square icon shapes, and how it looks
+  with the phone's status bar. The first build on GitHub is also the first real build, so a red first run is possible:
+  send me the last 20 lines and I will fix it.
+
+GOOGLE PLAY (LATER, ONLY IF YOU WANT IT)
+  Not needed for testers: they can install the .apk as above. For the Play Store you need a Google Play developer
+  account (a one-off fee), a signed release bundle (.aab) made with a private key that only you keep, a web page with a
+  privacy policy, and the Play Console forms. The app already targets Android 16 (API 36), which Google Play has required
+  for new apps and updates since 31 August 2026. Ask me and I will add the signed release build to the workflow.

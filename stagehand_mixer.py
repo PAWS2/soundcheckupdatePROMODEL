@@ -1,13 +1,14 @@
 #!/usr/bin/env python3
 """Sound Check 1.0 (build 1). Built by Darren Morgan. Copyright (c) 2026 Darren Morgan, PP Records UK. All rights reserved.
-Stagehand: remote control for XR12/16/18 and X18 mixers, with feedback detection and auto-EQ.
+Stagehand: remote control for X Air (XR12/16/18, X18, MR12/18) and X32 / M32 mixers, with feedback detection and auto-EQ.
 Install:  pip install numpy sounddevice
-Run:      python stagehand_mixer.py 192.168.1.1 XR18   (mixer IP, then XR12, XR16, XR18, X18, MR12 or MR18)
+Run:      python stagehand_mixer.py 192.168.1.1 XR18   (mixer IP, then XR12, XR16, XR18, X18, MR12, MR18, X32 or M32)
           python stagehand_mixer.py demo XR12          (no mixer needed)
 """
 VERSION, BUILD = "1.0", 1
 COPYRIGHT = "Copyright (c) 2026 Darren Morgan, PP Records UK. All rights reserved."
 BUILT_BY = "Darren Morgan"
+import gzip
 import json, math, os, secrets, socket, struct, subprocess, sys, threading, time, webbrowser
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import numpy as np
@@ -27,13 +28,29 @@ DEMO = MIXER in ("demo", "mic")
 PORT, RATE, N = 8765, 48000, 8192
 NL = 32768                  # a longer window for the low bands, so 20 to 80 Hz are measured properly
 MODELS = {"XR12": (12, 2), "XR16": (16, 4), "XR18": (16, 6), "X18": (16, 6),
-          "MR12": (12, 2), "MR18": (16, 6)}   # (channels, buses)
+          "MR12": (12, 2), "MR18": (16, 6),
+          "X32": (32, 16), "M32": (32, 16)}   # (channels, buses)
+X32_MODELS = ("X32", "M32")     # "X32" stands for the whole family (Standard, Compact, Producer, Rack, Core); "M32" for the Midas M32 range
 MODEL = sys.argv[2].upper() if len(sys.argv) > 2 else "XR18"
 if MODEL not in MODELS: sys.exit("Model must be one of: " + ", ".join(MODELS))
 CHANNELS, BUSES = MODELS[MODEL]
+X32 = MODEL in X32_MODELS
+FAMILY = "x32" if X32 else "xair"
+OSC_PORT = 10023 if X32 else 10024      # the port the mixer listens on for OSC messages
+GAP = 0.005 if X32 else 0.004           # seconds between questions to the mixer (the X32 copes with about 200 a second)
+FAST = 0.005 if X32 else 0.003          # the same, for the short bulk reads and writes
+MICS = 32 if X32 else {"XR12": 4, "MR12": 4, "XR16": 8}.get(MODEL, 16)    # channels that can have a mic preamp behind them
 STRIPS = {f"ch{i:02}": (f"/ch/{i:02}", 4) for i in range(1, CHANNELS+1)}
-STRIPS.update({f"bus{i}": (f"/bus/{i}", 6) for i in range(1, BUSES+1)})
-STRIPS["lr"] = ("/lr", 6)
+if X32:      # X32 and M32 number buses and returns with two digits, and call the main mix /main/st
+    STRIPS.update({f"aux{i}": (f"/auxin/{i:02}", 4) for i in range(1, 9)})
+    STRIPS.update({f"fx{i}": (f"/fxrtn/{i:02}", 4) for i in range(1, 9)})
+    STRIPS.update({f"bus{i}": (f"/bus/{i:02}", 6) for i in range(1, BUSES+1)})
+    STRIPS.update({f"mtx{i}": (f"/mtx/{i:02}", 6) for i in range(1, 7)})
+    STRIPS["lr"] = ("/main/st", 6)
+    STRIPS["mono"] = ("/main/m", 6)
+else:
+    STRIPS.update({f"bus{i}": (f"/bus/{i}", 6) for i in range(1, BUSES+1)})
+    STRIPS["lr"] = ("/lr", 6)
 
 # ---------- OSC ----------
 def pad(b): return b + b"\0" * (4 - len(b) % 4)
@@ -70,15 +87,26 @@ sock.bind(("", 0))
 READONLY = False   # soundcheck.py turns this on: queries only, never settings
 
 def send(addr, *args):
-    if args and READONLY: raise ValueError("Listen-only: make this change yourself in X Air Edit.")
+    if args and READONLY: raise ValueError("Listen-only: make this change yourself on the mixer or in X32-Edit." if X32 else "Listen-only: make this change yourself in X Air Edit.")
     if args:
         with lock: state[addr] = args[0]
-    if not DEMO: sock.sendto(encode(addr, *args), (MIXER, 10024))
+    if not DEMO: sock.sendto(encode(addr, *args), (MIXER, OSC_PORT))
+
+def send_raw(addr, *args):
+    """Sends a message without keeping a copy of it in state (used for meter requests)."""
+    sock.sendto(encode(addr, *args), (MIXER, OSC_PORT))
 
 conn = {"state": "demo" if DEMO else "connecting", "ip": "" if DEMO else MIXER, "name": "", "model": "", "lost": None}
 
+def canon_model(raw, family=None):
+    """The model name this app uses: XR18 and so on, or X32 / M32 for every mixer of those families."""
+    r = "".join(c for c in str(raw).upper() if c.isalnum())
+    if r.startswith("M32"): return "M32"
+    if r.startswith("X32") or family == "x32": return "X32"
+    return r
+
 def discover(timeout=1.6, targets=None):
-    """Looks for X Air mixers on the network. They answer a broadcast /xinfo on port 10024."""
+    """Looks for mixers on the network. X Air mixers answer a broadcast /xinfo on port 10024, X32 and M32 on port 10023."""
     found = {}
     s = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
     try:
@@ -91,14 +119,17 @@ def discover(timeout=1.6, targets=None):
         while time.time() < end:
             if time.time() - sent > 0.5:
                 for t in targets:
-                    try: s.sendto(pkt, (t, 10024))
-                    except OSError: pass
+                    for port in (10024, 10023):
+                        try: s.sendto(pkt, (t, port))
+                        except OSError: pass
                 sent = time.time()
             try:
-                data, (src, _) = s.recvfrom(4096); a, args = decode(data)
+                data, (src, sport) = s.recvfrom(4096); a, args = decode(data)
             except (OSError, ValueError, struct.error, IndexError): continue
             if a == "/xinfo":
-                found[src] = {"ip": src, "name": args[1] if len(args) > 1 else "", "model": args[2].upper() if len(args) > 2 else ""}
+                fam = "x32" if sport == 10023 else "xair"
+                raw = args[2] if len(args) > 2 else ""
+                found[(src, fam)] = {"ip": src, "name": args[1] if len(args) > 1 else "", "model": canon_model(raw, fam), "label": str(raw), "family": fam}
     finally: s.close()
     return list(found.values())
 
@@ -107,11 +138,78 @@ def listen():
         try:
             addr, args = decode(sock.recv(4096))
             last_rx[0] = time.time()
-            if addr == "/xinfo" and len(args) >= 3: conn.update(name=args[1], model=str(args[2]).upper())
+            if addr == "/xinfo" and len(args) >= 3: conn.update(name=args[1], model=canon_model(args[2], FAMILY))
             if args:
                 with lock: state[addr] = args[0]
         except (OSError, ValueError, struct.error):
             time.sleep(0.05)
+
+# ---------- things that differ between X Air and X32 / M32 ----------
+ROUTE_BLOCKS = [f"/config/routing/IN/{a}-{a+7}" for a in (1, 9, 17, 25)]   # X32: where inputs 1-8, 9-16, 17-24 and 25-32 come from
+
+def extra_keys():
+    """X32 only: the questions that tell us which preamp is behind each channel."""
+    if not X32: return []
+    return [f"/ch/{i:02}/config/source" for i in range(1, CHANNELS+1)] + ROUTE_BLOCKS
+
+def headamp(ch):
+    """The mixer address of the preamp gain behind channel ch (1 to 32), or None when there is none we can find.
+    X Air: the head amp has the channel's number. X32: the channel takes In 1 to 32, the input routing says whether that is a
+    local mic input or a stage box on AES50 A or B, and the head amp number follows from that (0-31 local, 32-79 AES50 A, 80-127 AES50 B)."""
+    if ch < 1 or ch > MICS: return None
+    if not X32: return f"/headamp/{ch:02}/gain"
+    src, blk = state.get(f"/ch/{ch:02}/config/source"), None
+    try: src = int(src)
+    except (TypeError, ValueError): return None
+    if not 1 <= src <= 32: return None
+    blk = state.get(ROUTE_BLOCKS[(src - 1) // 8])
+    try: blk, pos = int(blk), (src - 1) % 8
+    except (TypeError, ValueError): return None
+    if 0 <= blk <= 3: idx = blk * 8 + pos
+    elif 4 <= blk <= 9: idx = 32 + (blk - 4) * 8 + pos
+    elif 10 <= blk <= 15: idx = 80 + (blk - 10) * 8 + pos
+    else: return None
+    return f"/headamp/{idx:03}/gain"
+
+def headamp_problem(ch):
+    """In plain words, why channel ch has no preamp gain we can read."""
+    if not X32 or ch < 1 or ch > MICS: return "Auto gain works on mic preamp channels only."
+    try: src = int(state.get(f"/ch/{ch:02}/config/source"))
+    except (TypeError, ValueError): return "Sound Check has not read this channel's input from the mixer yet. Wait a few seconds and try again."
+    if src == 0: return "This channel's input is switched off on the mixer."
+    if not 1 <= src <= 32: return "This channel is fed from a USB, aux, effects or bus source, so it has no mic preamp gain to check."
+    if state.get(ROUTE_BLOCKS[(src - 1) // 8]) is None: return "Sound Check has not read the mixer's input routing yet. Wait a few seconds and try again."
+    return "This channel's input comes from a card or user routing, not a mic preamp, so there is no gain to check here."
+
+def headamp_channel(addr):
+    """Which channel a head amp address belongs to, or None."""
+    if not X32:
+        try: return int(addr.split("/")[2])
+        except (IndexError, ValueError): return None
+    return next((c for c in range(1, CHANNELS + 1) if headamp(c) == addr), None)
+
+def refresh_routing(ch, wait=0.5):
+    """X32: asks the mixer again where channel ch gets its signal from, so a change made on the mixer is not missed."""
+    if not X32 or DEMO: return
+    src = f"/ch/{ch:02}/config/source"
+    for a in (src, *ROUTE_BLOCKS): send(a); time.sleep(GAP)
+    end = time.time() + wait
+    while time.time() < end: time.sleep(0.05)
+
+def request_meters():
+    """Asks the mixer for its input meters. The mixer keeps sending them for about 10 seconds."""
+    if X32: send_raw("/meters", "/meters/1", 0, 0, 0)
+    else: send_raw("/meters", "/meters/1")
+
+def meter_db(blob, ch):
+    """Input level of channel ch (1 to 32) in dBFS from the mixer's last /meters/1 message, or None if it is not there.
+    X Air sends whole numbers in 1/256 dB. X32 sends 32-bit decimals as a plain level, where 1.0 is full scale."""
+    if not X32:
+        return struct.unpack_from("<h", blob, 4 + 2*(ch-1))[0] / 256 if len(blob) >= 4 + 2*ch else None
+    if len(blob) < 4 + 4*ch: return None
+    v = struct.unpack_from("<f", blob, 4 + 4*(ch-1))[0]
+    if not (v == v) or v < 0 or v > 100: return None          # not a number, or nonsense
+    return -128.0 if v < 1e-6 else max(-128.0, round(20 * math.log10(v), 1))
 
 def params(strip):
     base, bands = STRIPS[strip]
@@ -120,8 +218,9 @@ def params(strip):
 
 def resync():
     send("/xremote")
+    for a in extra_keys(): send(a); time.sleep(GAP)
     for strip in STRIPS:
-        for a in params(strip): send(a); time.sleep(0.004)
+        for a in params(strip): send(a); time.sleep(GAP)
 
 def watchdog():
     """Notices when the mixer goes quiet, keeps asking, looks for it again, and re-reads everything when it is back."""
@@ -131,8 +230,9 @@ def watchdog():
         time.sleep(2)
         silent = time.time() - last_rx[0]
         if silent < 6:
-            if conn["state"] == "searching": resync()
-            conn["state"], conn["lost"] = "connected", None
+            was = conn["state"]
+            conn["state"], conn["lost"] = "connected", None      # say so first: reading everything again takes about 8 seconds on an X32
+            if was == "searching": resync()
             continue
         if conn["state"] == "connected": conn["state"], conn["lost"] = "searching", time.time()
         elif conn["state"] == "connecting" and silent < 1e8: pass
@@ -140,7 +240,7 @@ def watchdog():
         except Exception: pass
         if conn["state"] == "searching" and silent > 10 and time.time() - searched > 8:
             searched = time.time()
-            try: found = discover(1.2)
+            try: found = [d for d in discover(1.2) if d.get("family", FAMILY) == FAMILY]
             except Exception: continue
             same = [d for d in found if conn["name"] and d["name"] == conn["name"]] or ([d for d in found if d["model"] == MODEL] if len(found) == 1 else [])
             if len(same) == 1 and same[0]["ip"] != MIXER:
@@ -164,7 +264,7 @@ def apply_cuts(strip, cuts):
     base, bands = STRIPS[strip]
     if not DEMO and any(f"{base}/eq/{b}/{k}" not in state
                         for b in range(1, bands+1) for k in ("type", "f", "g", "q")):
-        for a in params(strip): send(a); time.sleep(0.004)
+        for a in params(strip): send(a); time.sleep(GAP)
         raise ValueError("Still reading this channel's EQ from the mixer. Try again in a second.")
     undo, used = [], set()
     def put(addr, val):
@@ -542,13 +642,27 @@ api('devices').then(j=>j.devices.forEach(d=>dev.add(new Option(d[1],d[0]))));
 setInterval(tick,250);
 </script>"""
 
+GZ_PAGES = {}     # page text -> squeezed copy (made once, the page does not change while Sound Check runs)
+
 class Handler(BaseHTTPRequestHandler):
     def log_message(self, *a): pass
 
     def reply(self, data, kind="application/json"):
         body = data.encode() if isinstance(data, str) else json.dumps(data).encode()
+        gz = False
+        if kind == "text/html" and len(body) > 4000 and "gzip" in self.headers.get("Accept-Encoding", "").lower():
+            try:     # R22: the big page is squeezed once (about a quarter of the size), which helps a slow Wi-Fi or a phone hotspot
+                z = GZ_PAGES.get(body)
+                if z is None:
+                    z = gzip.compress(body, 6)
+                    if len(GZ_PAGES) < 4: GZ_PAGES[body] = z      # only the few fixed pages are kept, never a page made for one request
+                body, gz = z, True
+            except Exception:
+                pass
         self.send_response(200)
         self.send_header("Content-Type", kind + "; charset=utf-8")
+        if gz: self.send_header("Content-Encoding", "gzip")
+        if kind == "text/html": self.send_header("Vary", "Accept-Encoding")
         self.send_header("Content-Length", str(len(body)))
         self.end_headers(); self.wfile.write(body)
 
@@ -574,7 +688,7 @@ class Handler(BaseHTTPRequestHandler):
         if self.path.startswith("/?k="):
             if SHARING and self.path[4:].strip().lower() == KEY:
                 self.send_response(303)
-                self.send_header("Set-Cookie", f"key={KEY}; Path=/; HttpOnly; SameSite=Strict; Max-Age=86400")
+                self.send_header("Set-Cookie", f"key={KEY}; Path=/; HttpOnly; SameSite=Strict; Max-Age=86400" + ("; Secure" if hasattr(self.connection, "getpeercert") else ""))
                 self.send_header("Location", "/")
                 return self.end_headers()
             if not self.loopback():
@@ -608,7 +722,10 @@ class Handler(BaseHTTPRequestHandler):
             if self.path == "/api/share":
                 if not self.loopback(): raise ValueError("Sharing is controlled from the computer running Sound Check.")
                 global SHARING
-                if "on" in d: SHARING = bool(d["on"])
+                if "on" in d:
+                    SHARING = bool(d["on"])
+                    if SHARING: tls_start()
+                    else: tls_stop()
                 out = share_info()
             elif self.path == "/api/reset": reset_state()
             if self.path == "/api/set":
@@ -646,11 +763,117 @@ def lan_ips():
     except OSError: pass
     return out
 
+# ---------- the secure (https) address ----------
+# Safari (iPad and iPhone) only lets a page use the device's own microphone on an https address. Sound Check makes its own
+# certificate for that, on this computer, so Safari first says the connection is "not private" and the person taps through once.
+TLS = {"server": None, "port": 0, "error": ""}
+
+def make_cert(ips, host):
+    """Returns (certificate file, key file) for the secure address, or None when it cannot be made. The certificate is reused
+    while it still covers every address this computer has now (and has more than 60 days left); otherwise a new one is made."""
+    try:
+        import ipaddress, datetime
+        from cryptography import x509
+        from cryptography.x509.oid import NameOID, ExtendedKeyUsageOID
+        from cryptography.hazmat.primitives import hashes, serialization
+        from cryptography.hazmat.primitives.asymmetric import ec
+    except Exception as e:
+        TLS["error"] = "The secure address needs a part that is not installed here (" + str(e)[:60] + ")."
+        return None
+    try:
+        d = os.path.join(os.path.expanduser("~"), "SoundCheck", "certificate")
+        cp, kp = os.path.join(d, "soundcheck-cert.pem"), os.path.join(d, "soundcheck-key.pem")
+        want = sorted(set(ips) | {"127.0.0.1"})
+        utc = datetime.timezone.utc
+        try:
+            if os.path.exists(cp) and os.path.exists(kp):
+                old = x509.load_pem_x509_certificate(open(cp, "rb").read())
+                have = {str(a) for a in old.extensions.get_extension_for_class(x509.SubjectAlternativeName).value.get_values_for_type(x509.IPAddress)}
+                end = getattr(old, "not_valid_after_utc", None) or old.not_valid_after.replace(tzinfo=utc)
+                if set(want) <= have and (end - datetime.datetime.now(utc)).days > 60: return cp, kp
+        except Exception: pass
+        key = ec.generate_private_key(ec.SECP256R1())
+        name = x509.Name([x509.NameAttribute(NameOID.COMMON_NAME, "Sound Check")])
+        now = datetime.datetime.now(utc)
+        sans = [x509.IPAddress(ipaddress.ip_address(i)) for i in want]
+        for h in sorted({host, "localhost"}):
+            try: sans.append(x509.DNSName(h))
+            except Exception: pass
+        cert = (x509.CertificateBuilder().subject_name(name).issuer_name(name).public_key(key.public_key())
+                .serial_number(x509.random_serial_number()).not_valid_before(now - datetime.timedelta(days=1)).not_valid_after(now + datetime.timedelta(days=800))
+                .add_extension(x509.SubjectAlternativeName(sans), critical=False)
+                .add_extension(x509.BasicConstraints(ca=False, path_length=None), critical=True)
+                .add_extension(x509.KeyUsage(digital_signature=True, content_commitment=False, key_encipherment=False, data_encipherment=False, key_agreement=False,
+                                             key_cert_sign=False, crl_sign=False, encipher_only=False, decipher_only=False), critical=True)
+                .add_extension(x509.ExtendedKeyUsage([ExtendedKeyUsageOID.SERVER_AUTH]), critical=False)
+                .sign(key, hashes.SHA256()))
+        os.makedirs(d, exist_ok=True)
+        fd = os.open(kp, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+        with os.fdopen(fd, "wb") as f: f.write(key.private_bytes(serialization.Encoding.PEM, serialization.PrivateFormat.PKCS8, serialization.NoEncryption()))
+        with open(cp, "wb") as f: f.write(cert.public_bytes(serialization.Encoding.PEM))
+        return cp, kp
+    except Exception as e:
+        TLS["error"] = "The secure address could not be set up (" + str(e)[:80] + ")."
+        return None
+
+def tls_start():
+    """Starts the secure address on the next free port after the normal one. True when it is running."""
+    if TLS["server"]: return True
+    if os.environ.get("SOUNDCHECK_LOCAL_ONLY"): return False
+    try:
+        import ssl
+        files = make_cert(lan_ips(), socket.gethostname())
+        if not files: return False
+        ctx = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
+        ctx.minimum_version = ssl.TLSVersion.TLSv1_2
+        ctx.load_cert_chain(files[0], files[1])
+    except Exception as e:
+        TLS["error"] = "The secure address could not be set up (" + str(e)[:80] + ")."
+        return False
+
+    class TLSServer(ThreadingHTTPServer):
+        daemon_threads = True
+        def finish_request(self, request, client_address):      # the handshake happens here, in this connection's own thread, so one slow browser cannot hold up the others
+            try:
+                request.settimeout(15)
+                tls = ctx.wrap_socket(request, server_side=True)
+                tls.settimeout(60)
+            except (ssl.SSLError, OSError):
+                return
+            try: self.RequestHandlerClass(tls, client_address, self)
+            finally:
+                try: tls.close()
+                except OSError: pass
+        def handle_error(self, request, client_address): pass    # a browser that turns back at the certificate warning is not an error
+
+    for port in range(PORT + 1, PORT + 12):
+        try: srv = TLSServer(("0.0.0.0", port), Handler)
+        except OSError: continue
+        threading.Thread(target=srv.serve_forever, kwargs={"poll_interval": 0.25}, daemon=True).start()
+        TLS.update(server=srv, port=port, error="")
+        return True
+    TLS["error"] = "No free port for the secure address."
+    return False
+
+def tls_stop():
+    srv = TLS.get("server")
+    if not srv: return
+    TLS["server"] = None
+    def close():
+        try: srv.shutdown(); srv.server_close()
+        except Exception: pass
+    threading.Thread(target=close, daemon=True).start()
+
 def share_info():
     ips, host = lan_ips(), socket.gethostname()
     urls = [f"http://{ip}:{PORT}/?k={KEY}" for ip in ips]
     if host.endswith(".local"): urls.append(f"http://{host}:{PORT}/?k={KEY}")
-    return {"on": SHARING, "code": KEY, "port": PORT, "ips": ips, "host": host, "urls": urls}
+    secure = []
+    if TLS.get("server"):
+        secure = [f"https://{ip}:{TLS['port']}/?k={KEY}" for ip in ips]
+        if host.endswith(".local"): secure.append(f"https://{host}:{TLS['port']}/?k={KEY}")
+    return {"on": SHARING, "code": KEY, "port": PORT, "ips": ips, "host": host, "urls": urls,
+            "secure": secure, "secure_port": TLS.get("port", 0), "secure_error": "" if secure or not SHARING else TLS.get("error", "")}
 
 def lan_ip(target=None):
     """This computer's address on the local network. Works with no internet, and in demo mode."""
@@ -672,6 +895,21 @@ def lan_ip(target=None):
     except OSError: pass
     return None
 
+def initial_read():
+    """Asks the mixer for everything it has. Runs in the background: the page opens straight away and fills in as the answers
+    arrive. Names, faders and on/off for every strip come first (the page is useful after about half a second), the EQ details after."""
+    try:
+        if X32: 
+            for a in extra_keys(): send(a); time.sleep(GAP)       # which preamp is behind which channel
+        for strip in STRIPS:
+            for a in params(strip)[:4]: send(a); time.sleep(GAP)
+        for strip in STRIPS:
+            for a in params(strip)[4:]: send(a); time.sleep(GAP)
+        time.sleep(0.5)
+        if not state: print("WARNING: the mixer has not replied. Check its IP address and your Wi-Fi.", flush=True)
+    except Exception as e:
+        print("Reading the mixer stopped early:", e, flush=True)
+
 def run():
     global PORT
     print(f"Sound Check version {VERSION} (build {BUILD}). Built by {BUILT_BY}.\n{COPYRIGHT}\n")
@@ -684,9 +922,15 @@ def run():
         except OSError: continue
     else: sys.exit("No free port. Close other copies of this app and try again.")
     if MIXER in ("find", "auto"):
-        print("Looking for X Air mixers on this network...")
-        found = discover(3.0)
-        if not found: sys.exit("No X Air mixer answered. Check that the mixer is on and on the same Wi-Fi or network as this computer, then try again or type its IP address.")
+        kind = "X32 or M32" if X32 else "X Air"
+        print(f"Looking for {kind} mixers on this network...")
+        every = discover(3.0)
+        found = [d for d in every if d["family"] == FAMILY]
+        if not found:
+            if every:
+                d = every[0]; other = "an X32 or M32" if d["family"] == "x32" else "an X Air"
+                sys.exit(f"The mixer that answered ({d['name'] or d['label'] or d['model']}) is {other} mixer, but you chose {MODEL}. Start Sound Check again and choose the matching model.")
+            sys.exit(f"No {kind} mixer answered. Check that the mixer is on and on the same Wi-Fi or network as this computer, then try again or type its IP address.")
         if len(found) > 1: print("Found several mixers, using the first: " + ", ".join(f"{d['name'] or d['model']} ({d['ip']})" for d in found))
         globals()["MIXER"] = found[0]["ip"]; conn.update(ip=found[0]["ip"], name=found[0]["name"], model=found[0]["model"])
         print(f"Using {found[0]['name'] or found[0]['model']} at {found[0]['ip']}")
@@ -696,10 +940,7 @@ def run():
     if not DEMO:
         for target in (listen, keepalive, watchdog):
             threading.Thread(target=target, daemon=True).start()
-        for strip in STRIPS:
-            for a in params(strip): send(a); time.sleep(0.004)
-        time.sleep(0.5)
-        if not state: print("WARNING: the mixer has not replied. Check its IP address and your Wi-Fi.")
+        threading.Thread(target=initial_read, daemon=True).start()    # the page opens at once and fills in as the mixer answers
     url = f"http://127.0.0.1:{PORT}"
     if LAN:
         info = share_info()
@@ -707,6 +948,10 @@ def run():
         print(f"\nOn your iPhone or iPad (same router or Wi-Fi as this {MAC}), open one of these in Safari:")
         for u in info["urls"] or [f"http://THIS-COMPUTER-ADDRESS:{PORT}/?k={KEY}"]: print("   " + u)
         print(f"   or open  http://{(info['ips'] or ['THIS-COMPUTER-ADDRESS'])[0]}:{PORT}  and type the code  {KEY}")
+        if tls_start():
+            info = share_info()
+            print("For the iPad's own microphone (optional), open the secure address instead. Safari says the connection is not private\nbecause Sound Check made its own certificate. Tap Show Details, then visit this website:")
+            for u in info["secure"]: print("   " + u)
         FW = {"darwin": "if macOS asks 'Do you want SoundCheck to accept incoming network connections?' click Allow.",
               "win32": "if Windows Defender Firewall asks, tick Private networks and click Allow access."}.get(sys.platform, "if your firewall blocks it, allow incoming connections on the port above (for example: sudo ufw allow " + str(PORT) + "/tcp).")
         print(f"If it does not open: the iPad must be on the same network as this {MAC} (not a Guest Wi-Fi), and {FW}")

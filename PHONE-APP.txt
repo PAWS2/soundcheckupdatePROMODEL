@@ -7,7 +7,7 @@ phone app. Use the Mac, Windows or Linux app for that.
 
 PUT IT ONLINE (free, needs the internet only this one time)
 1. In your GitHub repo, make sure the main folder has these files (the upload steps put them there):
-   soundcheck.py  demo_sim.js  build_demo.py  phone_engine.js  build_phone.py  icon-180.png  icon-192.png  icon-512.png
+   soundcheck.py  demo_sim.js  build_demo.py  phone_engine.js  build_phone.py  icon-180.png  icon-192.png  icon-512.png  icon-maskable-512.png
 2. Settings > Pages > Source: choose "GitHub Actions".
 3. The file .github/workflows/pages.yml must exist (the START-HERE steps create it).
 4. Actions tab > "Publish demo website and phone app" > Run workflow. Wait for the green tick.
@@ -16,12 +16,18 @@ PUT IT ONLINE (free, needs the internet only this one time)
 
 USE IT
 1. Open that address in Safari (iPhone and iPad) or Chrome (Android).
-2. Tap "Listen with this device's mic", allow the microphone, make some sound.
-3. Tap "Check the sound (10 s)" for tone advice. "Problems found" fills in by itself.
-4. Add to Home Screen: Safari > Share button > Add to Home Screen. It opens full screen like an app,
-   with the Sound Check icon. After the first visit it also works with no internet (the phone keeps a copy).
+2. Tap  Listen, allow the microphone, make some sound.
+3. Tap  Check the sound (10 s)  for tone advice. The Problems tab fills in by itself.
+4. Add to Home Screen. iPhone and iPad: Safari > Share button > Add to Home Screen. Android: Chrome menu (three dots) >
+   Install app. It opens full screen like an app, with the blue Sound Check icon. After the first visit it also works
+   with no internet (the phone keeps a copy).
+   Android also has a real app file (.apk) that GitHub can build for you: see ANDROID-APP.txt.
+   (If you want the full page with the mixer controls on an iPad or iPhone, use the computer app's Share button instead:
+   see IPAD-AND-IPHONE.txt.)
 
 NOTES
 - The microphone only works on the https address, not from a downloaded file.
 - Choose a source (Lead vocal, Kick ...) before pressing Check the sound.
+- It opens at once from the copy saved on the phone (even with no signal) and looks for a newer copy in the background.
+  When a newer copy has been saved the page says so: close the app fully and open it again to use it.
 - If it stops loading after an update: close the app fully and open it again.

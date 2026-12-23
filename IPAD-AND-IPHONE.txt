@@ -1,0 +1,91 @@
+SOUND CHECK ON AN IPAD OR IPHONE (revision R22)
+===============================================
+There are three ways to use it. Most people want number 1.
+
+  1. The full page, from your Mac or PC. Nothing to install. The iPad or iPhone becomes a second screen.
+  2. The phone website. A microphone check that runs on the phone by itself (see PHONE-APP.txt).
+  3. The Xcode app (optional, X Air mixers only, for people who build apps). See ios/README-iOS.md.
+
+
+1. THE FULL PAGE, FROM YOUR MAC OR PC
+-------------------------------------
+You get the same page as on the computer: the graph, the problems list, the room check, the guided soundcheck and
+the mixer controls. The computer does the listening and the talking to the mixer. The iPad or iPhone is a screen
+you can carry round the room.
+
+SET UP (each time you start Sound Check, because sharing is off every time it starts)
+  a. On the computer, open Sound Check. At the top press  Share  and switch sharing on.
+  b. The Share box shows a square picture (a QR code) and a code of 8 letters and numbers.
+  c. On the iPad or iPhone open the Camera and point it at the picture. Tap the link that appears.
+     Safari opens Sound Check. No typing needed.
+     (Or open Safari yourself, type the address shown in the Share box, and then type the code.)
+  d. The iPad or iPhone must be on the same router or Wi-Fi as the computer, not a Guest network.
+     If macOS asks whether Sound Check may accept incoming connections, press Allow.
+  e. Nothing is sent over the internet. Only devices that have the code can open the page.
+
+WHAT WORKS ON THE IPAD OR IPHONE
+  - Everything on the page, with a few things that stay on the computer on purpose:
+      Quit, Share and the licence box (so nobody else can switch them), and saving test clips
+      (they write files, so they only work on the computer).
+  - The mixer controls work only when "Allow changes" is ticked, the same as on the computer.
+  - Large iPads show the full layout. On a narrow screen (iPad upright, iPhone) the same controls are in the
+    tabs along the bottom and in the Display menu.
+
+WHICH MICROPHONE DOES LISTEN USE?
+  Safari does not let a web page use an iPad's own microphone on a plain address (one that starts with http://).
+  So, by default, pressing Listen on the iPad uses the COMPUTER's sound input. That is the one chosen under Input
+  on the page: for example the mixer's USB sound, or the computer's microphone. The page says so when you press Listen.
+
+  If you want the iPad's OWN microphone (to walk round the room with it), use the secure address. It is optional.
+    - On the computer: Share box > "Optional: use the iPad or iPhone's own microphone". There is a second picture and a
+      second address starting with https://.
+    - Scan it, or type it. Safari will say "This Connection Is Not Private". That is expected: Sound Check made its own
+      security certificate on your computer, and Safari does not know it. Tap Show Details, then tap "visit this website".
+      Nothing leaves your network.
+    - Then press Listen and allow the microphone.
+    - If this does not work on your iPad, use way 2 (the phone website), which can always use the iPad's microphone.
+      I could not try the secure address on a real iPad (see the end of this page).
+  The computer makes the certificate once and keeps it in the folder  SoundCheck/certificate  in your home folder.
+  Nobody else can use it to open your computer: the page still asks for the code.
+
+USEFUL SWITCHES
+  - Keep screen on (Display menu). Stops the iPad or iPhone from dimming and locking while you work.
+    If it does not hold, set  Settings > Display & Brightness > Auto-Lock > Never  on the iPad or iPhone.
+  - Alert sound. The beep now plays on the iPad or iPhone you are looking at (before R22 it played through the
+    computer's speakers by mistake). iPhones and iPads only allow sound after you have touched the page once,
+    so touch the page after opening it. An iPhone's side switch set to silent also mutes the beep.
+  - Save PDF report. In the print window, pinch outwards on the page to open it as a PDF, then tap the share button
+    and choose Save to Files.
+
+IF IT DOES NOT OPEN
+  - The iPad or iPhone and the computer must be on the same router or Wi-Fi (not a Guest network).
+  - Add  /hello  to the address (for example http://192.168.1.20:8765/hello). If that page opens, the connection is fine
+    and only the code is wrong.
+  - Check that sharing is switched on in the Share box. It is off every time Sound Check starts.
+  - Sound Check makes a new code every time it starts. An old shortcut or an old Home Screen icon for the shared page
+    stops working after a restart. Scan the new picture again.
+  - If your computer's firewall asks, allow incoming connections for Sound Check. On Linux:  sudo ufw allow 8765/tcp
+
+
+2. THE PHONE WEBSITE
+--------------------
+Listens with the phone's own microphone and gives tone advice. It does not need the computer or a mixer. New in R22:
+it opens at once from the copy saved on the phone, even with no signal, and looks for a newer copy quietly in the
+background. When a newer copy has been saved, the page says so. Close the app and open it again to use it.
+See PHONE-APP.txt for how to put it online and add it to the Home Screen.
+
+
+3. THE XCODE APP
+----------------
+A real iPhone and iPad app, built with Xcode (free, needs a Mac). It controls X Air mixers over Wi-Fi. See ios/README-iOS.md
+for what it can and cannot do.
+
+
+THINGS I COULD NOT TEST HERE
+----------------------------
+I have no iPad or iPhone in my workspace. I tried the page in a browser set to an iPad's and an iPhone's screen size,
+with the same restrictions Safari puts on a plain address. I could not try, on a real device:
+  - the Camera reading the QR picture (it was checked by reading the picture back with two different readers),
+  - the secure address in real Safari (the connection, the certificate and the microphone were checked in a test browser),
+  - Keep screen on, the alert sound and the PDF save on a real iPad or iPhone.
+If any of these does not work, tell me which device and which iOS version, and what the page said.

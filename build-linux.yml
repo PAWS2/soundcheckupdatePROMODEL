@@ -9,7 +9,7 @@ jobs:
       - uses: actions/setup-python@v5
         with: {python-version: "3.12"}
       - run: sudo apt-get update && sudo apt-get install -y libportaudio2
-      - run: pip install numpy sounddevice pyinstaller certifi
+      - run: pip install numpy sounddevice pyinstaller certifi cryptography
       - run: pyinstaller --onefile --name SoundCheck --collect-data certifi mac_app.py
       - name: Smoke test the built app (demo mode)
         env:
@@ -27,6 +27,8 @@ jobs:
           echo "$PAGE" | grep -q "Monitor feedback assistant" || { echo "The page is the OLD version."; OK=0; }
           echo "$PAGE" | grep -q "Guided soundcheck" || { echo "The page is the OLD version (no guided soundcheck)."; OK=0; }
           echo "$PAGE" | grep -q "Save PDF report" || { echo "The page is R19 or older (no PDF report)."; OK=0; }
+          echo "$PAGE" | grep -q "X32 beta" || { echo "The page is R20 or older (no X32 and M32 support)."; OK=0; }
+          echo "$PAGE" | grep -q "Keep screen on" || { echo "The page is R21 or older (no Keep screen on)."; OK=0; }
           curl -sf -X POST -H "X-Stagehand: 1" -d '{"strip":"ch01","target":"vocal"}' http://127.0.0.1:8765/api/live | grep -q '"levels"' || { echo "No level engine."; OK=0; }
           curl -sf -X POST -H "X-Stagehand: 1" -d '{}' http://127.0.0.1:8765/api/licence | grep -q '"mode"' || { echo "No licence check. Old files in the repo?"; OK=0; }
           kill $PID 2>/dev/null || true

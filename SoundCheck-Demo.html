@@ -196,7 +196,7 @@ canvas{display:block;width:100%;background:#10151a;border-radius:8px}
 table{border-collapse:collapse;width:100%;font-size:13px}td,th{border-bottom:1px solid var(--line);padding:5px 6px;text-align:left;vertical-align:top}
 .tag{display:inline-block;padding:1px 7px;border-radius:4px;font-size:11px;font-weight:700;margin-right:8px;color:#111}
 .tag.cut{background:var(--vio)}.tag.boost{background:var(--teal)}.tag.hpf{background:var(--tape)}
-body.miconly #chs,body.miconly #srcNote,body.miconly .sw:not(#alertLbl):not(#splBeepLbl):not(#clipOnLbl),body.miconly #bUndo,body.miconly #cv2,body.miconly #eqHead,body.miconly #chkPanel,body.miconly #eqNote,body.miconly .row:has([onclick=gain\(\)]),body.miconly #meters .mt:nth-child(n+4),body.miconly #bandrow,body.miconly [onclick^="ch.selectedIndex"]{display:none!important}
+body.miconly #chs,body.miconly #srcNote,body.miconly .sw:not(#alertLbl):not(#splBeepLbl):not(#keepLbl):not(#clipOnLbl),body.miconly #bUndo,body.miconly #cv2,body.miconly #eqHead,body.miconly #chkPanel,body.miconly #eqNote,body.miconly .row:has([onclick=gain\(\)]),body.miconly #meters .mt:nth-child(n+4),body.miconly #bandrow,body.miconly [onclick^="ch.selectedIndex"]{display:none!important}
 #bMic.on{background:#c0392b;border-color:#c0392b;color:#fff}
 #chs{flex-basis:100%;display:flex;gap:6px;overflow-x:auto;padding:2px 0 4px;scrollbar-width:thin;-webkit-overflow-scrolling:touch}
 #chs button{flex:0 0 auto;display:flex;align-items:center;gap:7px;white-space:nowrap;padding:5px 12px 5px 6px}
@@ -227,7 +227,7 @@ body.writeon #top{box-shadow:inset 0 -3px 0 var(--amber)}body.writeon #allowLbl{
 details.pop{position:relative}details.pop>summary{list-style:none;cursor:pointer;min-height:34px;padding:5px 12px;border:1px solid var(--line);border-radius:8px;background:var(--panel2);display:inline-flex;align-items:center;white-space:nowrap}
 details.pop>summary::-webkit-details-marker{display:none}details.pop[open]>summary{border-color:var(--teal)}
 details.pop .popbox{position:absolute;z-index:9;top:calc(100% + 6px);left:0;min-width:250px;background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:12px;display:flex;flex-direction:column;gap:10px;box-shadow:0 12px 32px rgba(0,0,0,.45)}
-details.pop .popbox .ctl{justify-content:space-between}
+details.pop .popbox .ctl{justify-content:space-between}#shareMenu .popbox{max-height:calc(100vh - 90px);overflow:auto}
 #app{display:block;padding:12px;padding-left:max(12px,env(safe-area-inset-left));padding-right:max(12px,env(safe-area-inset-right))}
 #app>main{padding:0;min-width:0}#colR{min-width:0}
 #colL{margin-bottom:10px}#colL .lh{display:none;font-size:12px;font-weight:700;letter-spacing:.8px;text-transform:uppercase;color:var(--mut);margin-bottom:6px}
@@ -430,7 +430,7 @@ body.simple #bSimple{background:#285650;border-color:var(--teal)}
 <select id=ch hidden></select><span class=sp></span>
 <button class=pri onclick=check()>Check this channel (10 s)</button><button id=bWiz onclick=wizOpen() title="Walks you through the soundcheck, one channel at a time">Guided soundcheck</button><button id=bMic onclick=micToggle() title="Use this device's microphone instead of the mixer, for a quick sound check">&#127908; Listen</button><span id=micLvl class=mute></span>
 <details id=licMenu class=pop><summary id=licSum>Licence &#9662;</summary><div class=popbox><div id=licBody class=mute></div><div class=row id=licRow><input type=text id=licKey placeholder="Paste your licence key" autocomplete=off autocapitalize=off autocorrect=off spellcheck=false><button class=pri onclick=licGo()>Unlock</button></div><div id=licMsg class=mute></div><div class=row><a id=licBuy target=_blank rel=noopener>Buy Sound Check</a><button id=licOff onclick=licRemove() class=mini>Remove from this computer</button></div></div></details>
-<button id=bQuit class=mini hidden onclick=quitApp() title="Closes Sound Check completely">Quit</button><details id=shareMenu class=pop hidden><summary>Share &#9662;</summary><div class=popbox style="min-width:340px;max-width:420px"><label class=sw><input type=checkbox id=shareOn> Show on an iPad or iPhone</label><div id=shareBody class=mute></div></div></details>
+<button id=bQuit class=mini hidden onclick=quitApp() title="Closes Sound Check completely">Quit</button><details id=shareMenu class=pop hidden><summary>Share &#9662;</summary><div class=popbox style="min-width:340px;max-width:420px"><label class=sw><input type=checkbox id=shareOn> Show on an iPad, iPhone or Android device</label><div id=shareBody class=mute></div></div></details>
 <details id=inMenu class=pop><summary>Input &#9662;</summary><div class=popbox><label class=ctl id=lblDev>Audio device <select id=dev title="Audio input"></select></label><span id=lblInp><label class=ctl>Input <input id=inp type=number min=1 value=1 style=width:4em></label></span><label class=ctl id=lblMic>Microphone <select id=micSel title="Microphone in this browser: the built-in one, or a USB mic you plug in" hidden></select></label><span class=mute id=inNote>Used by Check this channel and by Listen on this computer.</span></div></details>
 <button id=bUndo onclick=undo() style="display:none">Undo</button><label class=sw id=allowLbl title="Off: this app only reads from the mixer. On: it can change the mixer."><span id=allowIc>&#128274;</span><input type=checkbox id=allow onchange="licGate();sync()"> <span>Allow changes</span><b id=writeBadge hidden>CHANGES ON</b></label><button id=bSimple class=mini onclick=simpleToggle() title="Simple view: only what you need for a soundcheck. Press again for everything.">Simple view</button><button id=bStage class=mini title="Stage mode (G): big readouts, only the essentials" aria-label="Stage mode">Stage</button><button id=bKeys class=mini title="Keyboard shortcuts (H)" aria-label="Keyboard shortcuts">?</button><button id=bTheme class=mini title="Theme: dark, light or night (red)" aria-label=Theme><svg width=16 height=16 viewBox="0 0 16 16"><circle cx=8 cy=8 r=6.5 fill=none stroke=currentColor stroke-width=1.5 /><path d="M8 1.5a6.5 6.5 0 0 0 0 13z" fill=currentColor /></svg></button></div>
 <div id=app><aside id=colL><div class=lh>Channels</div><button onclick="ch.selectedIndex=(ch.selectedIndex+1)%ch.length;pick()">Next channel &rsaquo;</button><div id=chs></div><div id=srcNote class=mute></div><label class=ctl id=lblShape>This channel is <select id=shape title="What this channel is. Chosen from the channel name; change it if it is wrong."><option value=vocal>Lead vocal<option value=backing>Backing vocal<option value=speech>Speech<option value=kick>Kick drum<option value=snare>Snare<option value=toms>Toms<option value=hihat>Hi-hat<option value=overheads>Overheads<option value=percussion>Percussion<option value=bass>Bass<option value=guitar>Electric guitar<option value=acoustic>Acoustic guitar<option value=keys>Keys<option value=piano>Piano<option value=organ>Organ<option value=synth>Synth<option value=accordion>Accordion<option value=strings>Strings<option value=violin>Violin<option value=cello>Cello<option value=banjo>Banjo / mandolin<option value=brass>Brass<option value=trumpet>Trumpet<option value=sax>Saxophone<option value=woodwind>Flute / clarinet<option value=harmonica>Harmonica<option value=choir>Choir<option value=room>Room / ambient mic<option value=track>Backing track / playback<option value=fx>FX return<option value=full>Full mix</select></label></aside>
@@ -444,7 +444,7 @@ body.simple #bSimple{background:#285650;border-color:var(--teal)}
 <div id=limbar hidden><i></i></div><div id=limTxt class=mute style="margin-top:4px"></div>
 <div class=row style="margin-top:8px"><button onclick=levelReset()>Restart the average</button><span class=mute id=lvSecs></span></div></section>
 <section class=panel id=specPanel data-g=live>
-<div class=hbar><div class=seg><button id=bLine class=on onclick="mode='line';sync()">Line</button><button id=bBars onclick="mode='bars';sync()">1/3 oct bars</button><button id=bCurve onclick="mode='curve';sync()">1/3 oct curve</button><button id=bWf onclick="mode='wf';sync()" title="Waterfall: frequency across, time downwards (4)">Waterfall</button></div><button id=bPeak onclick="peakOn=!peakOn;peak=[];sync()">Peak hold</button><button id=bFreeze onclick="frozen=!frozen;sync()">Freeze</button><button id=bBandMode onclick="bandMode=!bandMode;sync()" title="Shows where each instrument lives on the graph">Band mode</button><details id=dispMenu class=pop><summary>Display &#9662;</summary><div class=popbox><label class=ctl>Smoothing <select id=sm onchange="smoothOct=+this.value;draw()"><option value=0>Off<option value=0.0833 selected>1/12 oct<option value=0.1667>1/6 oct<option value=0.3333>1/3 oct</select></label><label class=ctl>Show <select id=srs onchange="series=this.value;draw()"><option value=live>Live<option value=avg>Average<option value=both>Both</select></label><label class=ctl title="How loud each frequency counts. A is closest to human hearing. C is flatter. Z is no weighting.">Weighting <select id=wts onchange="wt=this.value;saveCal();draw();levelShow(lastLive)"><option value=Z>Z (flat)<option value=A>A<option value=C>C</select></label><label class=ctl>Range <select id=scl onchange="scaleSel=this.value;draw()"><option value=100>0 to -100 dB<option value=80>0 to -80 dB<option value=60>0 to -60 dB<option value=auto>Auto fit</select></label><label class=ctl>Waterfall time <select id=wfs onchange="wfSpan=+this.value;wfDirty=true;uiSave();draw()"><option value=30 selected>30 seconds<option value=60>1 minute<option value=120>2 minutes</select></label><label class=ctl title="How the level meters move. PPM is quick to rise and slow to fall. VU is slow and smooth.">Meters <select id=mtMode onchange="meterMode(this.value)"><option value=raw>As sent<option value=ppm>PPM<option value=vu>VU</select></label><label class=ctl>Controls <select id=bigSel onchange="bigSet(this.value=='1')"><option value=0>Normal<option value=1>Large</select></label></div></details><button id=bFull class=mini title="Make the graph full size (Esc to go back)">&#10530;</button></div>
+<div class=hbar><div class=seg><button id=bLine class=on onclick="mode='line';sync()">Line</button><button id=bBars onclick="mode='bars';sync()">1/3 oct bars</button><button id=bCurve onclick="mode='curve';sync()">1/3 oct curve</button><button id=bWf onclick="mode='wf';sync()" title="Waterfall: frequency across, time downwards (4)">Waterfall</button></div><button id=bPeak onclick="peakOn=!peakOn;peak=[];sync()">Peak hold</button><button id=bFreeze onclick="frozen=!frozen;sync()">Freeze</button><button id=bBandMode onclick="bandMode=!bandMode;sync()" title="Shows where each instrument lives on the graph">Band mode</button><details id=dispMenu class=pop><summary>Display &#9662;</summary><div class=popbox><label class=ctl>Smoothing <select id=sm onchange="smoothOct=+this.value;draw()"><option value=0>Off<option value=0.0833 selected>1/12 oct<option value=0.1667>1/6 oct<option value=0.3333>1/3 oct</select></label><label class=ctl>Show <select id=srs onchange="series=this.value;draw()"><option value=live>Live<option value=avg>Average<option value=both>Both</select></label><label class=ctl title="How loud each frequency counts. A is closest to human hearing. C is flatter. Z is no weighting.">Weighting <select id=wts onchange="wt=this.value;saveCal();draw();levelShow(lastLive)"><option value=Z>Z (flat)<option value=A>A<option value=C>C</select></label><label class=ctl>Range <select id=scl onchange="scaleSel=this.value;draw()"><option value=100>0 to -100 dB<option value=80>0 to -80 dB<option value=60>0 to -60 dB<option value=auto>Auto fit</select></label><label class=ctl>Waterfall time <select id=wfs onchange="wfSpan=+this.value;wfDirty=true;uiSave();draw()"><option value=30 selected>30 seconds<option value=60>1 minute<option value=120>2 minutes</select></label><label class=ctl title="How the level meters move. PPM is quick to rise and slow to fall. VU is slow and smooth.">Meters <select id=mtMode onchange="meterMode(this.value)"><option value=raw>As sent<option value=ppm>PPM<option value=vu>VU</select></label><label class=ctl>Controls <select id=bigSel onchange="bigSet(this.value=='1')"><option value=0>Normal<option value=1>Large</select></label><label class=sw id=keepLbl title="Stops this device from dimming or locking its screen while Sound Check is open"><input type=checkbox id=keepOn onchange="keepAwake(this.checked)"> Keep screen on</label></div></details><button id=bFull class=mini title="Make the graph full size (Esc to go back)">&#10530;</button></div>
 <div class=stage><canvas id=cv></canvas></div>
 <div id=place class=mute>Move over the graph, or touch it, to read a frequency and level.</div>
 <div class=legend><span><i style="background:repeating-linear-gradient(90deg,#d7dee4 0 3px,transparent 3px 8px)"></i>Snapshot</span><span><i style="background:#5fc6b8"></i>Live</span><span><i style="background:#ffb454"></i>Average</span><span><i style="background:repeating-linear-gradient(90deg,#fff 0 6px,transparent 6px 11px)"></i>Target</span><span><i style="background:#b79cff"></i>After the suggested changes</span><span><i style="background:#ff6b5e"></i>Ringing</span></div>
@@ -525,7 +525,7 @@ body.simple #bSimple{background:#285650;border-color:var(--teal)}
 <div class=row><button class=pri id=bClipGrab onclick=clipGrab()>Save the last 30 seconds</button><button id=bClipOpen onclick=clipOpen()>Show the clips folder</button></div>
 <div id=clipAsk class=wzfix hidden></div>
 <div id=clipMsg class=mute></div></details>
-<section data-g=more class=panel id=aboutPanel><h3>About</h3><div><b>Sound Check</b> version 1.0 (build 1)</div><div class=mute id=codeRev>Code revision: R20 (22 Dec 2026): Save PDF report at the end of the guided soundcheck, test clips are your choice (nothing is kept until you tick the box, nothing is saved until you press Save it), no more red error bar after Quit, SOUNDCHECK PRO icons. Includes R19: guided soundcheck (walks through each channel and can fix the gain and feedback for you), Simple view, Save a test clip. Includes the R18 fixes: Safari room check button, room check status box, Safari microphone, start page in the browser, Quit button</div><div class=mute>Built by Darren Morgan.<br>&copy; 2026 Darren Morgan, PP Records UK. All rights reserved.<br>Not affiliated with, or endorsed by, Behringer, Midas or Music Tribe. Behringer, Midas and X Air are trademarks of their owners.</div></section>
+<section data-g=more class=panel id=aboutPanel><h3>About</h3><div><b>Sound Check</b> version 1.0 (build 1)</div><div class=mute id=codeRev>Code revision: R22 (23 Dec 2026): opens faster (the page appears at once, the start page hands over quickly, the Mac app no longer unpacks itself every time, the phone website opens straight from the phone). The iPad and iPhone page now has a QR code to connect, Listen with the computer's sound input, an optional secure address for the iPad's own microphone, Keep screen on, and an alert sound that plays on the device you are looking at. Includes R21: X32 and M32 mixers (beta: built from the published X32 protocol, not yet tried on a real X32), and an Android version of the phone app (microphone check; the Share menu also works with Chrome on Android). Includes R20: Save PDF report at the end of the guided soundcheck, test clips are your choice (nothing is kept until you tick the box, nothing is saved until you press Save it), no more red error bar after Quit, SOUNDCHECK PRO icons. Includes R19: guided soundcheck (walks through each channel and can fix the gain and feedback for you), Simple view, Save a test clip. Includes the R18 fixes: Safari room check button, room check status box, Safari microphone, start page in the browser, Quit button</div><div class=mute>Built by Darren Morgan.<br>&copy; 2026 Darren Morgan, PP Records UK. All rights reserved.<br>Not affiliated with, or endorsed by, Behringer, Midas or Music Tribe. Behringer, Midas, X Air, X32 and M32 are trademarks of their owners.</div></section>
 <details data-g=more class=panel><summary>Room check with pink noise</summary>
 <div class=mute>Plays pink noise through the PA, so warn people first. Put a measurement microphone where the audience sits, start listening with Check this channel, and keep the fader down until you hear it at a safe level.</div>
 <div class=row><select id=odev></select><label class=ctl>Level <input id=olev type=number min=-60 max=-15 value=-35 style=width:4.5em> dB</label>
@@ -566,6 +566,7 @@ body.simple #bSimple{background:#285650;border-color:var(--teal)}
 let wfRows=[],wfT=0,wfDirty=true,wfKey='',wfCv=document.createElement('canvas'),wfSpan=30,wfGeom=null,cursorY=null,MB={mode:'raw',s:{}},splLog=[],lc={on:false,i:0,res:{},pk:{},hit:0,wait:0,fromAuto:false},loudLast=null;
 let types={},cuts=[],preview=[],mode='line',peakOn=false,peak=[],frozen=false,last=null,lastLive=null,busy=false,busy2=false,timer,seen='',ringOn=false,meterHold={},rmBtn=0,cmpData=null;
 const $=id=>document.getElementById(id),say=t=>msg.textContent=t;
+const SC_T0=Date.now();
 async function api(p,b){const r=await fetch('/api/'+p,b&&{method:'POST',headers:{'X-Stagehand':'1'},body:JSON.stringify(b)});
 const j=await r.json();if(j.error){say(j.error);throw j.error}return j}
 const A=o=>Object.assign({allow:allow.checked},o);
@@ -584,7 +585,7 @@ function buildStrip(scroll){const opts=[...ch.options],sig=opts.map(o=>o.value+'
 if(sig!==chSig){chSig=sig;chs.textContent='';let prev='';
 for(const o of opts){const m=/^ch(\d+)$/.exec(o.value),grp=m?'ch':'other';if(prev&&grp!==prev)chs.append(el('span','','gap'));prev=grp;
 const b=el('button',null);b.dataset.id=o.value;let label=o.text;
-if(label==o.value)label=m?'':o.value=='lr'?'LR':o.value.replace(/^bus(\d)/,'Bus $1').replace(/^fx(\d)/,'FX $1');b.title=o.value;
+if(label==o.value)label=m?'':o.value=='lr'?'LR':o.value=='mono'?'Mono':o.value.replace(/^bus(\d)/,'Bus $1').replace(/^fx(\d)/,'FX $1').replace(/^aux(\d)/,'Aux $1').replace(/^mtx(\d)/,'Mtx $1');b.title=o.value;
 if(m){b.append(el('span',String(+m[1]),'num'));if(label)b.append(document.createTextNode(label))}else b.append(document.createTextNode(label));
 b.onclick=()=>{ch.value=o.value;pick(true)};chs.append(b)}}
 for(const b of chs.querySelectorAll('button'))b.classList.toggle('sel',b.dataset.id==ch.value);
@@ -617,9 +618,9 @@ async function micToggle(){
 if(mic||micMacOn||window.SC_MIC_FAKE){if(micMacOn)return stopMic();if(window.SC_MIC_FAKE){window.SC_MIC_FAKE=false;micUi(false);say('Microphone off.');return}return stopMic()}
 if(window.SC_DEMO){window.SC_MIC_FAKE=true;micUi(true);micLvl.textContent='demo';say('Demo: on a real device this uses the microphone. Now press Check this channel.');return}
 if(!navigator.mediaDevices||!navigator.mediaDevices.getUserMedia){
- if(!['127.0.0.1','localhost'].includes(location.hostname)){say('Safari only allows the microphone on secure (https) pages, and this page is plain http. To use this device\'s own microphone, open the Sound Check phone app (the https link). You can still watch and check the mixer channels from here.');return}
- say('This browser blocks the microphone. Using this computer\'s sound input instead (pick it under Input).');
- try{await api('micmac',{device:dev.value===''?null:+dev.value,channel:inp.value-1});await api('reset',{});micUi(true);micLvl.textContent='Mac mic';micMacOn=true;say('Listening with the Mac\'s microphone. Make some sound, then press Check this channel.')}catch(e){say('Could not start the microphone: '+e.message)}
+ const remote=!['127.0.0.1','localhost'].includes(location.hostname);
+ say(remote?'Safari does not allow this device\'s own microphone on this plain address. Using the computer\'s sound input instead (pick it under Input).':'This browser blocks the microphone. Using this computer\'s sound input instead (pick it under Input).');
+ try{await api('micmac',{device:dev.value===''?null:+dev.value,channel:inp.value-1});await api('reset',{});micUi(true);micLvl.textContent='Mac mic';micMacOn=true;say('Listening with the computer\'s sound input. Make some sound, then press Check this channel.')}catch(e){say('Could not start the microphone: '+e.message)}
  return}
 let ac=null;try{ac=new (window.AudioContext||window.webkitAudioContext)({sampleRate:48000})}catch(e){try{ac=new (window.AudioContext||window.webkitAudioContext)()}catch(e2){ac=null}}
 if(!ac){say('This browser cannot listen to the microphone. Try Chrome, or use the Sound Check phone app.');return}
@@ -645,7 +646,7 @@ if(allow.checked&&c.kind=='cut'){const b=el('button','Apply this cut');b.onclick
 sug.append(d)}
 if(allow.checked&&cuts.some(c=>c.kind=='cut')){const b=el('button','Apply all cuts','hot');b.onclick=()=>api('applycuts',A({strip:ch.value,cuts})).then(j=>say('Applied '+j.count+' cut(s) to '+ch.value));sug.append(b)}}
 async function gain(){gn.textContent='';say('Play or sing as loud as you will in the show...');const j=await api('gain',{strip:ch.value});
-say('Peak '+j.peak+' dB. Gain is '+j.now+' dB. Try '+j.new+' dB.');gn.textContent='';
+say('Peak '+j.peak+' dB. Gain is '+j.now+' dB. Try '+j.new+' dB.'+(j.note?' '+j.note:''));gn.textContent='';
 if(allow.checked){const b=el('button','Set gain to '+j.new+' dB');b.onclick=()=>api('gainset',A({strip:ch.value,gain:j.new})).then(r=>say('Gain set to '+r.gain+' dB'));gn.append(b)}}
 async function inspectCh(){chk.textContent='';lines(chk,(await api('inspect',{strip:ch.value,target:shape.value})).lines)}
 async function noise(){say('Keep everything quiet for 5 seconds...');const j=await api('noise',{strip:ch.value});say('');lines(chk,j.lines)}
@@ -676,16 +677,89 @@ function issShow(list){issList=list;alertNew(list);const now=Date.now(),seen=new
  bFixAll.hidden=!(allow.checked&&fix>0)}
 function issFixAll(){const cuts=[];for(const r of issList){const I=issInfo(r);if(r.now&&I.fb&&cuts.length<4)cuts.push({f:I.f,g:-6,q:8})}
  if(cuts.length)api('applycuts',A({strip:ch.value,cuts})).then(()=>say('Applied '+cuts.length+' cut'+(cuts.length>1?'s':'')+' on '+ch.value))}
-// ----- sharing with an iPad or iPhone -----
+// Small QR code maker for Sound Check (byte mode, error correction M, then L if needed, versions 1 to 10).
+// Returns an array of rows of true/false (true = dark square), or null if the text is too long.
+function scQR(text){
+ const bytes=[...new TextEncoder().encode(String(text))];
+ // [error-correction bytes per block, [[number of blocks, data bytes per block], ...]] for each version 1..10
+ const TAB={
+  M:[null,[10,[[1,16]]],[16,[[1,28]]],[26,[[1,44]]],[18,[[2,32]]],[24,[[2,43]]],[16,[[4,27]]],[18,[[4,31]]],[22,[[2,38],[2,39]]],[22,[[3,36],[2,37]]],[26,[[4,43],[1,44]]]],
+  L:[null,[7,[[1,19]]],[10,[[1,34]]],[15,[[1,55]]],[20,[[1,80]]],[26,[[1,108]]],[18,[[2,68]]],[20,[[2,78]]],[24,[[2,97]]],[30,[[2,116]]],[18,[[2,68],[2,69]]]]};
+ const FMT={L:1,M:0};
+ const ALIGN=[null,[],[6,18],[6,22],[6,26],[6,30],[6,34],[6,22,38],[6,24,42],[6,26,46],[6,28,50]];
+ let lvl=null,ver=0;
+ for(const l of['M','L']){for(let v=1;v<=10&&!ver;v++){const t=TAB[l][v];const cap=t[1].reduce((a,b)=>a+b[0]*b[1],0);if(4+(v<=9?8:16)+8*bytes.length<=cap*8){ver=v;lvl=l}}if(ver)break}
+ if(!ver)return null;
+ const [eccLen,groups]=TAB[lvl][ver];
+ const dataCap=groups.reduce((a,b)=>a+b[0]*b[1],0);
+ // 1. the bits: mode (0100), length, the bytes, terminator, padding
+ const bits=[];const put=(v,n)=>{for(let i=n-1;i>=0;i--)bits.push((v>>>i)&1)};
+ put(4,4);put(bytes.length,ver<=9?8:16);for(const b of bytes)put(b,8);
+ put(0,Math.min(4,dataCap*8-bits.length));while(bits.length%8)bits.push(0);
+ const data=[];for(let i=0;i<bits.length;i+=8){let v=0;for(let j=0;j<8;j++)v=v*2+bits[i+j];data.push(v)}
+ for(let p=0xEC;data.length<dataCap;p^=0xEC^0x11)data.push(p);
+ // 2. error correction (Reed-Solomon over GF(256))
+ const EXP=new Array(512),LOG=new Array(256);{let x=1;for(let i=0;i<255;i++){EXP[i]=x;LOG[x]=i;x<<=1;if(x&256)x^=0x11D}for(let i=255;i<512;i++)EXP[i]=EXP[i-255]}
+ const mul=(a,b)=>a&&b?EXP[LOG[a]+LOG[b]]:0;
+ const gen=new Array(eccLen).fill(0);gen[eccLen-1]=1;{let root=1;for(let i=0;i<eccLen;i++){for(let j=0;j<eccLen;j++){gen[j]=mul(gen[j],root);if(j+1<eccLen)gen[j]^=gen[j+1]}root=mul(root,2)}}
+ const rsRem=d=>{const r=new Array(eccLen).fill(0);for(const b of d){const f=b^r.shift();r.push(0);for(let i=0;i<eccLen;i++)r[i]^=mul(gen[i],f)}return r};
+ const blocks=[];let pos=0;for(const [n,len] of groups)for(let i=0;i<n;i++){const d=data.slice(pos,pos+len);pos+=len;blocks.push({d,e:rsRem(d)})}
+ const maxD=Math.max(...blocks.map(b=>b.d.length)),all=[];
+ for(let i=0;i<maxD;i++)for(const b of blocks)if(i<b.d.length)all.push(b.d[i]);
+ for(let i=0;i<eccLen;i++)for(const b of blocks)all.push(b.e[i]);
+ // 3. the picture
+ const N=ver*4+17;const M=Array.from({length:N},()=>new Array(N).fill(false)),F=Array.from({length:N},()=>new Array(N).fill(false));
+ const setF=(x,y,v)=>{if(x>=0&&y>=0&&x<N&&y<N){M[y][x]=v;F[y][x]=true}};
+ for(let i=0;i<N;i++){setF(6,i,i%2==0);setF(i,6,i%2==0)}
+ for(const [cx,cy] of[[3,3],[N-4,3],[3,N-4]])for(let dy=-4;dy<=4;dy++)for(let dx=-4;dx<=4;dx++){const d=Math.max(Math.abs(dx),Math.abs(dy));setF(cx+dx,cy+dy,d!=2&&d!=4)}
+ const al=ALIGN[ver];for(let a=0;a<al.length;a++)for(let b=0;b<al.length;b++){if((a==0&&b==0)||(a==0&&b==al.length-1)||(a==al.length-1&&b==0))continue;
+  for(let dy=-2;dy<=2;dy++)for(let dx=-2;dx<=2;dx++)setF(al[a]+dx,al[b]+dy,Math.max(Math.abs(dx),Math.abs(dy))!=1)}
+ const drawFormat=mask=>{const d=FMT[lvl]<<3|mask;let r=d;for(let i=0;i<10;i++)r=(r<<1)^((r>>>9)*0x537);const f=(d<<10|r)^0x5412,g=i=>((f>>>i)&1)==1;
+  for(let i=0;i<=5;i++)setF(8,i,g(i));setF(8,7,g(6));setF(8,8,g(7));setF(7,8,g(8));for(let i=9;i<15;i++)setF(14-i,8,g(i));
+  for(let i=0;i<8;i++)setF(N-1-i,8,g(i));for(let i=8;i<15;i++)setF(8,N-15+i,g(i));setF(8,N-8,true)};
+ drawFormat(0);
+ if(ver>=7){let r=ver;for(let i=0;i<12;i++)r=(r<<1)^((r>>>11)*0x1F25);const v=ver<<12|r;for(let i=0;i<18;i++){const c=((v>>>i)&1)==1,a=N-11+i%3,b=Math.floor(i/3);setF(a,b,c);setF(b,a,c)}}
+ // data bits in the zig-zag order
+ let k=0;for(let right=N-1;right>=1;right-=2){if(right==6)right=5;for(let vert=0;vert<N;vert++)for(let j=0;j<2;j++){const x=right-j,up=((right+1)&2)==0,y=up?N-1-vert:vert;
+  if(!F[y][x]&&k<all.length*8){M[y][x]=((all[k>>>3]>>>(7-(k&7)))&1)==1;k++}}}
+ const MASK=[(x,y)=>(x+y)%2==0,(x,y)=>y%2==0,(x,y)=>x%3==0,(x,y)=>(x+y)%3==0,(x,y)=>(Math.floor(x/3)+Math.floor(y/2))%2==0,(x,y)=>x*y%2+x*y%3==0,(x,y)=>(x*y%2+x*y%3)%2==0,(x,y)=>((x+y)%2+x*y%3)%2==0];
+ const penalty=()=>{let s=0;
+  for(let t=0;t<2;t++){for(let a=0;a<N;a++){let run=1;const cell=i=>t?M[i][a]:M[a][i];let hist=[];
+   for(let i=1;i<=N;i++){if(i<N&&cell(i)==cell(i-1))run++;else{if(run>=5)s+=3+run-5;hist.push(run);run=1}}
+   // finder-like pattern 1:1:3:1:1 with light space around: simple scan on the raw cells
+   for(let i=0;i+10<N+0&&i+10<=N-1+0;i++){const w=[];for(let q=0;q<11;q++)w.push(cell(i+q)?1:0);
+    const p1=[1,0,1,1,1,0,1,0,0,0,0],p2=[0,0,0,0,1,0,1,1,1,0,1];let m1=true,m2=true;for(let q=0;q<11;q++){if(w[q]!=p1[q])m1=false;if(w[q]!=p2[q])m2=false}if(m1||m2)s+=40}}}
+  for(let y=0;y<N-1;y++)for(let x=0;x<N-1;x++){const c=M[y][x];if(c==M[y][x+1]&&c==M[y+1][x]&&c==M[y+1][x+1])s+=3}
+  let dark=0;for(const r of M)for(const c of r)if(c)dark++;const tot=N*N;s+=(Math.ceil(Math.abs(dark*20-tot*10)/tot)-1)*10;return s};
+ let best=-1,bestP=1e9;
+ for(let mk=0;mk<8;mk++){for(let y=0;y<N;y++)for(let x=0;x<N;x++)if(!F[y][x]&&MASK[mk](x,y))M[y][x]=!M[y][x];drawFormat(mk);const p=penalty();if(p<bestP){bestP=p;best=mk}
+  for(let y=0;y<N;y++)for(let x=0;x<N;x++)if(!F[y][x]&&MASK[mk](x,y))M[y][x]=!M[y][x]}
+ for(let y=0;y<N;y++)for(let x=0;x<N;x++)if(!F[y][x]&&MASK[best](x,y))M[y][x]=!M[y][x];drawFormat(best);
+ return M}
+// Draws the code into a new <canvas> (black squares on white, with the quiet border a scanner needs).
+function scQRCanvas(rows,px){const n=rows.length,q=4,s=px||6,c=document.createElement('canvas');c.width=c.height=(n+2*q)*s;const g=c.getContext('2d');g.fillStyle='#fff';g.fillRect(0,0,c.width,c.height);g.fillStyle='#000';
+ for(let y=0;y<n;y++)for(let x=0;x<n;x++)if(rows[y][x])g.fillRect((x+q)*s,(y+q)*s,s,s);c.style.cssText='background:#fff;border-radius:8px;max-width:100%;height:auto;image-rendering:pixelated';return c}
+// ----- sharing with an iPad, iPhone or Android device -----
 function shareShow(r){shareOn.checked=!!r.on;shareBody.textContent='';
  if(!r.on){shareBody.append(el('div','Off. Only this computer can open Sound Check.'));return}
  const add=(t,c)=>{const d=el('div',t,c);d.style.marginTop='8px';shareBody.append(d);return d};
- add('On the iPad or iPhone, open Safari and go to one of these addresses. If one does not open, try the next:');
+ const qr=(r.urls&&r.urls[0])?scQR(r.urls[0]):null;
+ if(qr){add('Easiest: point the iPad or iPhone camera at this picture, then tap the link that appears. No typing needed.');const qd=document.createElement('div');qd.style.cssText='margin:8px 0;max-width:230px';qd.append(scQRCanvas(qr,5));shareBody.append(qd);add('Or type it yourself. On the iPad or iPhone open Safari, on an Android phone or tablet open Chrome, and go to one of these addresses. If one does not open, try the next:')}
+ else add('On the iPad or iPhone open Safari, on an Android phone or tablet open Chrome, and go to one of these addresses. If one does not open, try the next:');
  for(const ip of r.ips){const row=el('div',null,'shr');row.append(el('code','http://'+ip+':'+r.port));shareBody.append(row)}
  if(r.host&&/\.local$/.test(r.host)){const row=el('div',null,'shr');row.append(el('code','http://'+r.host+':'+r.port));shareBody.append(row)}
  add('Then type this code:');const c=el('div',r.code,'shrcode');shareBody.append(c);
  const b=el('button','Copy full link (includes the code)');b.onclick=async()=>{const t=r.urls[0]||'';try{await navigator.clipboard.writeText(t);b.textContent='Copied'}catch(e){window.prompt('Copy this link',t)}};b.style.marginTop='8px';shareBody.append(b);
- add('Not opening? The iPad must be on the same router or Wi-Fi as this computer (not a Guest network). Add /hello to the address to test the connection. If macOS asks to allow incoming connections, click Allow. The iPad cannot use its own microphone on these addresses, use the phone app for that.','mute');
+ add('Not opening? The iPad, iPhone or Android device must be on the same router or Wi-Fi as this computer (not a Guest network). Add /hello to the address to test the connection. If macOS asks to allow incoming connections, click Allow. Safari does not allow a phone or tablet to use its own microphone on these plain addresses, so Listen uses this computer\'s sound input instead.','mute');
+ if(r.secure&&r.secure.length){
+  const dt=document.createElement('details');dt.style.marginTop='10px';
+  const sm=document.createElement('summary');sm.textContent='Optional: use the iPad or iPhone\'s own microphone';sm.style.cssText='cursor:pointer;color:var(--teal)';dt.append(sm);
+  const inner=(t,c)=>{const d=el('div',t,c);d.style.marginTop='8px';dt.append(d);return d};
+  inner('Safari will say the connection is not private, because Sound Check made its own certificate on this computer. Tap Show Details, then tap visit this website. Nothing leaves your network. Point the camera at this picture, or type one of the addresses under it and then the same code as above.');
+  const sq=scQR(r.secure[0]);if(sq){const qd=document.createElement('div');qd.style.cssText='margin:8px 0;max-width:230px';qd.append(scQRCanvas(sq,5));dt.append(qd)}
+  for(const u of r.secure.slice(0,2)){const row=el('div',null,'shr');row.append(el('code',u.replace(/\/\?k=.*$/,'')));dt.append(row)}
+  shareBody.append(dt)}
+ else if(r.secure_error)add('The secure address is not available: '+r.secure_error,'mute');
  if(r.demo)add('(Demo: these addresses are examples.)','mute')}
 async function shareLoad(){try{const r=await api('share',{});if(!r||!r.urls){shareMenu.hidden=true;return}shareMenu.hidden=false;shareShow(r)}catch(e){shareMenu.hidden=true}}
 shareOn.onchange=()=>api('share',{on:shareOn.checked}).then(shareShow);
@@ -714,10 +788,37 @@ const lines=['Sound Check: problems found','Saved '+new Date().toLocaleString(),
 const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([lines.join('\n')],{type:'text/plain'}));a.download='SoundCheck-problems.txt';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),2000)}
 // ----- automatic alerts -----
 const issSeen=new Set();
-function beep(){try{const ac=new (window.AudioContext||window.webkitAudioContext)(),o=ac.createOscillator(),g=ac.createGain();o.frequency.value=880;g.gain.value=.15;o.connect(g);g.connect(ac.destination);o.start();o.stop(ac.currentTime+.18);setTimeout(()=>ac.close(),500)}catch(e){}}
+// R22: iPhone and iPad only let a page make sound after a touch, so one shared audio context is started by the first touch or click
+// (with a silent blip), and every alert beep uses it. Before this the alert beep stayed silent on an iPad or iPhone.
+// The alert beep is alertBeep(). Its old name, beep(), is also the name of the Test speakers button's function further down, which won, so
+// alerts used to play through the computer's speakers by accident (and wrote 'Playing a short beep' into the room panel).
+let scAc=null;
+function scAudio(){try{if(!scAc)scAc=new (window.AudioContext||window.webkitAudioContext)();return scAc}catch(e){return null}}
+const scUnlockEv=['pointerdown','touchend','click','keydown'];
+function scUnlock(){const a=scAudio();if(!a)return;try{if(a.state!='running')a.resume().then(()=>{if(a.state=='running')scUnlockOff()},()=>{});
+ const bf=a.createBuffer(1,1,22050),sr=a.createBufferSource();sr.buffer=bf;sr.connect(a.destination);sr.start(0)}catch(e){}}
+function scUnlockOff(){for(const ev of scUnlockEv)document.removeEventListener(ev,scUnlock,true)}
+for(const ev of scUnlockEv)document.addEventListener(ev,scUnlock,true);
+function alertBeep(){try{const ac=scAudio();if(!ac)return;if(ac.state!='running')ac.resume().catch(()=>{});const o=ac.createOscillator(),g=ac.createGain();o.frequency.value=880;g.gain.value=.15;o.connect(g);g.connect(ac.destination);o.start();o.stop(ac.currentTime+.18)}catch(e){}}
+// R22: Keep screen on (for an iPad or phone on a stand). The proper way where the browser has it, otherwise a tiny silent video that keeps playing.
+let wkLock=null,wkVid=null;
+async function keepAwake(on){
+ try{
+  if(!on){if(wkLock){const l=wkLock;wkLock=null;try{await l.release()}catch(e){}}if(wkVid)wkVid.pause();return}
+  let done=false;
+  if(navigator.wakeLock){try{wkLock=await navigator.wakeLock.request('screen');wkLock.addEventListener('release',()=>{wkLock=null});done=true}catch(e){wkLock=null}}
+  if(!done){
+   if(!wkVid){const v=document.createElement('video');v.setAttribute('playsinline','');v.setAttribute('webkit-playsinline','');v.setAttribute('aria-hidden','true');v.muted=true;v.loop=true;
+    v.style.cssText='position:fixed;left:0;bottom:0;width:2px;height:2px;opacity:.02;pointer-events:none';
+    v.src='data:video/mp4;base64,AAAAIGZ0eXBpc29tAAACAGlzb21pc28yYXZjMW1wNDEAAANMbW9vdgAAAGxtdmhkAAAAAAAAAAAAAAAAAAAD6AAAB9AAAQAAAQAAAAAAAAAAAAAAAAEAAAAAAAAAAAAAAAAAAAABAAAAAAAAAAAAAAAAAABAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAgAAAnZ0cmFrAAAAXHRraGQAAAADAAAAAAAAAAAAAAABAAAAAAAAB9AAAAAAAAAAAAAAAAAAAAAAAAEAAAAAAAAAAAAAAAAAAAABAAAAAAAAAAAAAAAAAABAAAAAABAAAAAQAAAAAAAkZWR0cwAAABxlbHN0AAAAAAAAAAEAAAfQAAAAAAABAAAAAAHubWRpYQAAACBtZGhkAAAAAAAAAAAAAAAAAAAoAAAAUABVxAAAAAAALWhkbHIAAAAAAAAAAHZpZGUAAAAAAAAAAAAAAABWaWRlb0hhbmRsZXIAAAABmW1pbmYAAAAUdm1oZAAAAAEAAAAAAAAAAAAAACRkaW5mAAAAHGRyZWYAAAAAAAAAAQAAAAx1cmwgAAAAAQAAAVlzdGJsAAAAuXN0c2QAAAAAAAAAAQAAAKlhdmMxAAAAAAAAAAEAAAAAAAAAAAAAAAAAAAAAABAAEABIAAAASAAAAAAAAAABFUxhdmM2MC4zMS4xMDIgbGlieDI2NAAAAAAAAAAAAAAAGP//AAAAL2F2Y0MBQsAe/+EAF2dCwB6mEXsBEAAAAwAQAAADAKDxYuEYAQAFaMhCMsgAAAAQcGFzcAAAAAEAAAABAAAAFGJ0cnQAAAAAAAALjAAAC4wAAAAYc3R0cwAAAAAAAAABAAAACgAACAAAAAAUc3RzcwAAAAAAAAABAAAAAQAAABxzdHNjAAAAAAAAAAEAAAABAAAACgAAAAEAAAA8c3RzegAAAAAAAAAAAAAACgAAApEAAAAJAAAACQAAAAkAAAAJAAAACQAAAAkAAAAJAAAACgAAAAkAAAAUc3RjbwAAAAAAAAABAAADfAAAAGJ1ZHRhAAAAWm1ldGEAAAAAAAAAIWhkbHIAAAAAAAAAAG1kaXJhcHBsAAAAAAAAAAAAAAAALWlsc3QAAAAlqXRvbwAAAB1kYXRhAAAAAQAAAABMYXZmNjAuMTYuMTAwAAAACGZyZWUAAALrbWRhdAAAAn8GBf//e9xF6b3m2Ui3lizYINkj7u94MjY0IC0gY29yZSAxNjQgcjMxMDggMzFlMTlmOSAtIEguMjY0L01QRUctNCBBVkMgY29kZWMgLSBDb3B5bGVmdCAyMDAzLTIwMjMgLSBodHRwOi8vd3d3LnZpZGVvbGFuLm9yZy94MjY0Lmh0bWwgLSBvcHRpb25zOiBjYWJhYz0wIHJlZj0xNiBkZWJsb2NrPTE6MDowIGFuYWx5c2U9MHgxOjB4MTMxIG1lPXVtaCBzdWJtZT0xMCBwc3k9MSBwc3lfcmQ9MS4wMDowLjAwIG1peGVkX3JlZj0xIG1lX3JhbmdlPTI0IGNocm9tYV9tZT0xIHRyZWxsaXM9MiA4eDhkY3Q9MCBjcW09MCBkZWFkem9uZT0yMSwxMSBmYXN0X3Bza2lwPTEgY2hyb21hX3FwX29mZnNldD0tMiB0aHJlYWRzPTEgbG9va2FoZWFkX3RocmVhZHM9MSBzbGljZWRfdGhyZWFkcz0wIG5yPTAgZGVjaW1hdGU9MSBpbnRlcmxhY2VkPTAgYmx1cmF5X2NvbXBhdD0wIHN0aXRjaGFibGU9MSBjb25zdHJhaW5lZF9pbnRyYT0wIGJmcmFtZXM9MCB3ZWlnaHRwPTAga2V5aW50PTI1MCBrZXlpbnRfbWluPTUgc2NlbmVjdXQ9NDAgaW50cmFfcmVmcmVzaD0wIHJjX2xvb2thaGVhZD02MCByYz1jcmYgbWJ0cmVlPTEgY3JmPTQwLjAgcWNvbXA9MC42MCBxcG1pbj0wIHFwbWF4PTY5IHFwc3RlcD00IGlwX3JhdGlvPTEuNDAgYXE9MToxLjAwAIAAAAAKZYiCH5MUAARbcAAAAAVBmhw/UAAAAAVBmioP1AAAAAVBmjsP1AAAAAVBmkkD9QAAAAVBmllD9QAAAAVBmmmD9QAAAAVBmnnD9QAAAAZBmoiAvUAAAAAFQZqYkfU=';document.body.append(v);wkVid=v}
+   await wkVid.play()}
+  say('The screen will stay on while Sound Check is open on this device.')
+ }catch(e){keepOn.checked=false;say('This device would not keep its screen on. On an iPad or iPhone, set Settings > Display & Brightness > Auto-Lock to Never instead.')}
+}
+document.addEventListener('visibilitychange',()=>{try{if(keepOn.checked&&document.visibilityState=='visible'){if(navigator.wakeLock&&!wkLock&&!(wkVid&&!wkVid.paused))keepAwake(true);else if(wkVid&&wkVid.paused&&!wkLock)wkVid.play().catch(()=>{})}}catch(e){}});
 function alertNew(list){for(const r of list){if(!r.now||issSeen.has(r.title))continue;issSeen.add(r.title);
  alertBar.hidden=false;alertBar.textContent='';alertBar.append(el('b','Problem: '+r.title+'.'),el('span',r.detail));const x=el('button','Dismiss');x.onclick=()=>{alertBar.hidden=true};alertBar.append(x);
- if(alertSnd.checked&&r.title.indexOf('Possible')!=0)beep();try{if(navigator.vibrate&&navigator.userActivation&&navigator.userActivation.hasBeenActive)navigator.vibrate(200)}catch(e){}}}
+ if(alertSnd.checked&&r.title.indexOf('Possible')!=0)alertBeep();try{if(navigator.vibrate&&navigator.userActivation&&navigator.userActivation.hasBeenActive)navigator.vibrate(200)}catch(e){}}}
 // ----- room -----
 // R18: Safari (WebKit) drops a mouse click if the page replaces the text inside a button between the press and the release.
 // So the page never rewrites a control unless its text really changed, and it edits the existing text node in place.
@@ -885,7 +986,7 @@ async function repBuild(print){if(licBlock())return;draw();let act=null;try{act=
  if(act&&act.items&&act.items.length)h+='<h2>Changes sent to the mixer</h2><table><tr><th>Time</th><th>Change</th></tr>'+act.items.slice().reverse().map(a=>'<tr><td>'+new Date(a.t*1000).toLocaleTimeString()+'</td><td>'+esc(a.text)+(a.undo?' (undo)':'')+'</td></tr>').join('')+'</table>';
  h+='<p class=m style="margin-top:30px">Made with Sound Check version 1.0 (build 1). Built by Darren Morgan. &copy; 2026 Darren Morgan, PP Records UK. All rights reserved.</p>';
  if(print){h+='<script>addEventListener("load",function(){setTimeout(function(){print()},500)})<\/script>';const u=URL.createObjectURL(new Blob([h],{type:'text/html'})),wnd=window.open(u,'_blank');setTimeout(()=>URL.revokeObjectURL(u),60000);
-  if(wnd){say('Choose Save as PDF in the print window.');return}say('The browser blocked the print window. Saving the report instead: open it and print it from there.')}
+  if(wnd){const ios=/iPad|iPhone|iPod/.test(navigator.userAgent)||(navigator.platform==='MacIntel'&&navigator.maxTouchPoints>1);say(ios?'In the print window, pinch outwards on the page to open it as a PDF, then tap the share button and choose Save to Files.':'Choose Save as PDF in the print window.');return}say('The browser blocked the print window. Saving the report instead: open it and print it from there.')}
  const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([h],{type:'text/html'}));a.download='SoundCheck-report-'+d.toISOString().slice(0,10)+'.html';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),2000);say('Report saved to your downloads.')}
 function repCsv(){if(licBlock())return;const live=repBars('live'),avg=repBars('avg');if(!live.length&&!avg.length){say('Nothing to save yet. Start listening first.');return}
  const rows=['frequency_hz,live_'+unit().replace(' ','_')+(wt=='Z'?'':'_'+wt)+',average_'+unit().replace(' ','_')+(wt=='Z'?'':'_'+wt)];(live.length?live:avg).forEach((b,i)=>rows.push(b.f+','+b.db.toFixed(1)+','+(avg[i]?avg[i].db.toFixed(1):'')));
@@ -1041,8 +1142,9 @@ for(const s of j.strips){const o=[...ch.options].find(o=>o.value==s.id),t=s.name
 if(!frozen){last=j;wfRecord(j);if(peakOn)peak=peak.length?j.spectrum.map((v,i)=>Math.max(v,peak[i]-0.3)):j.spectrum.slice()}
 const m=await api('live',{strip:ch.value,target:shape.value});if(!frozen){lastLive=m}
 document.body.classList.toggle('miconly',!!m.mic);
-if(m.mic){dot.textContent='microphone only (no mixer)';dot.style.color='#ffb454'}else{const c=m.conn||{},nm=(c.name||c.model||'mixer')+(c.ip?' ('+c.ip+')':'');dot.textContent=m.ok?'connected: '+nm:(c.state=='searching'?'lost the mixer, reconnecting... '+c.secs+' s':'no reply from the mixer');dot.style.color=m.ok?'var(--good)':'#ff6b5e'}
-bad.style.display=m.ok?'none':'block';bad.textContent=(m.conn&&m.conn.state=='searching')?'Lost the mixer. Sound Check keeps asking, searches the network for it, and reads everything again by itself when it is back. Nothing is lost.':'The mixer is not answering. Check that this computer is on the same Wi-Fi as the mixer, that the IP address is right, and that Terminal is allowed under Local Network in System Settings.';
+{const x=m.family=='x32',g=gg.parentElement;if(g.hidden!==x)g.hidden=x}
+if(m.mic){dot.textContent='microphone only (no mixer)';dot.style.color='#ffb454'}else{const c=m.conn||{},nm=(c.name||c.model||'mixer')+(c.ip?' ('+c.ip+')':'');const young=c.state=='connecting'&&Date.now()-SC_T0<9000;dot.textContent=m.ok?'connected: '+nm+(m.family=='x32'?' (X32 beta)':''):(c.state=='searching'?'lost the mixer, reconnecting... '+c.secs+' s':(young?'connecting to the mixer...':'no reply from the mixer'));dot.style.color=m.ok?'var(--good)':(young?'#ffb454':'#ff6b5e');window.__young=young}
+bad.style.display=(m.ok||window.__young)?'none':'block';bad.textContent=(m.conn&&m.conn.state=='searching')?'Lost the mixer. Sound Check keeps asking, searches the network for it, and reads everything again by itself when it is back. Nothing is lost.':'The mixer is not answering. Check that this computer is on the same Wi-Fi as the mixer, that the IP address is right, and that Terminal is allowed under Local Network in System Settings.';
 mixOptions();mixMerge(m.ringlog);if(snapCmp!=null)snapRefresh();lrShow(m.lr);loudLast=m.loud||null;loudShow(m.loud);if(m.levels){splFeed(m.levels)}limCheck(m.levels);if(m.actn!=null&&m.actn!==actN){actN=m.actn;actRefresh()}levelShow(m);showMeters(m.meters);bandChips(m);ringLog(m.ringlog);issShow(m.issues||[]);roomShow(m.room);pinkSync(m.pink);
 const kk=j.ring.map(r=>r.f).join();if(kk!==seen){seen=kk;fb.textContent=kk?'Ringing now:':'No feedback detected.';
 for(const r of j.ring){const b=el('button','Cut '+r.f+' Hz','hot');b.onclick=()=>{if(allow.checked)api('applycuts',A({strip:ch.value,cuts:[r]})).then(()=>say('Cut '+r.f+' Hz on '+ch.value));else say('Set a cut at '+r.f+' Hz on the mixer. Tick Allow changes to let this app do it.')};fb.append(b)}}
@@ -1114,7 +1216,7 @@ function dl(name,text,type){const a=document.createElement('a');a.href=URL.creat
 let limBeepT=0;
 function limCheck(lv){const lim=calOn()&&calLimit!=null?calLimit:null;let over=false,cur=null;if(lim!=null&&lv&&lv.aeq15!=null){cur=lv.aeq15+calOff;over=cur>lim}
  limBanner.hidden=!over;if(over){limBanner.textContent='OVER THE LIMIT: '+cur.toFixed(1)+' dB LAeq over 15 minutes. The limit is '+lim+' dB. Turn it down.';
-  if(splBeep.checked&&Date.now()-limBeepT>10000){limBeepT=Date.now();beep()}}}
+  if(splBeep.checked&&Date.now()-limBeepT>10000){limBeepT=Date.now();alertBeep()}}}
 // ----- line check -----
 const LCKEY='soundcheck-linecheck-v1';try{lc.res=JSON.parse(localStorage.getItem(LCKEY)||'{}')||{}}catch(e){}
 const lcIds=()=>[...ch.options].map(o=>o.value).filter(v=>/^ch\d+$/.test(v));
@@ -1621,7 +1723,7 @@ function pdfReport(D){
   rule(M,PW-M,PH-52,RULE,.6);
   text(M,PH-40,'Sound Check '+(D.rev||'')+'. Built by Darren Morgan. Copyright (c) 2026 Darren Morgan, PP Records UK. All rights reserved.',7,{c:MUTE});
   textR(PW-M,PH-40,'Page '+(i+1)+' of '+N,7.5,{b:1,c:GREY});
-  text(M,PH-30,'Not affiliated with, or endorsed by, Behringer, Midas or Music Tribe. Behringer, Midas and X Air are trademarks of their owners.',6.5,{c:'#9ca3af'})});
+  text(M,PH-30,'Not affiliated with, or endorsed by, Behringer, Midas or Music Tribe. Behringer, Midas, X Air, X32 and M32 are trademarks of their owners.',6.5,{c:'#9ca3af'})});
 
  // assemble the file: catalog, page tree, two fonts, info, then a page and its content for each page
  const objs=[];

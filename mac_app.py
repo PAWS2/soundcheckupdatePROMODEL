@@ -7,15 +7,23 @@ try: sys.stdout.reconfigure(encoding="utf-8", errors="replace")   # Windows cons
 except Exception: pass
 COMPUTER = "Mac" if sys.platform == "darwin" else "computer"
 
-models = ("XR12", "XR16", "XR18", "X18", "MR12", "MR18")
-REVISION = "R20"
+models = ("XR12", "XR16", "XR18", "X18", "MR12", "MR18", "X32", "M32")
+LABELS = {"X32": "X32 (Standard, Compact, Producer, Rack or Core) - beta", "M32": "M32 (Midas M32, M32R or M32C) - beta"}
+REVISION = "R22"
 TITLE = "Sound Check (" + REVISION + ")"
 
 def _osc(addr):
     a = addr.encode() + b"\0"; a += b"\0" * (-len(a) % 4); t = b",\0\0\0"; return a + t
 
+def _canon(raw, fam):
+    """The model name Sound Check uses: XR18 and so on, or X32 / M32 for every mixer of those families."""
+    r = "".join(c for c in str(raw).upper() if c.isalnum())
+    if r.startswith("M32"): return "M32"
+    if r.startswith("X32") or fam == "x32": return "X32"
+    return r
+
 def find_mixers(seconds=3.0):
-    """Asks every X Air mixer on the network to say who it is."""
+    """Asks every X Air, X32 and M32 mixer on the network to say who it is (X Air answers on port 10024, X32 and M32 on 10023)."""
     found = {}
     s = socket.socket(socket.AF_INET, socket.SOCK_DGRAM); s.setsockopt(socket.SOL_SOCKET, socket.SO_BROADCAST, 1); s.bind(("", 0)); s.settimeout(0.2)
     targets = os.environ.get("SOUNDCHECK_DISCOVER", "255.255.255.255").split(",")
@@ -27,10 +35,11 @@ def find_mixers(seconds=3.0):
     while time.time() < end:
         if time.time() - sent > 0.5:
             for t in targets:
-                try: s.sendto(_osc("/xinfo"), (t, 10024))
-                except OSError: pass
+                for port in (10024, 10023):
+                    try: s.sendto(_osc("/xinfo"), (t, port))
+                    except OSError: pass
             sent = time.time()
-        try: data, (src, _) = s.recvfrom(4096)
+        try: data, (src, sport) = s.recvfrom(4096)
         except OSError: continue
         if not data.startswith(b"/xinfo"): continue
         try:
@@ -41,7 +50,8 @@ def find_mixers(seconds=3.0):
                 if t != "s": break
                 v, i = text(i); strs.append(v)
         except ValueError: continue
-        found[src] = {"ip": src, "name": strs[1] if len(strs) > 1 else "", "model": (strs[2] if len(strs) > 2 else "").upper()}
+        fam = "x32" if sport == 10023 else "xair"; raw = strs[2] if len(strs) > 2 else ""
+        found[(src, fam)] = {"ip": src, "name": strs[1] if len(strs) > 1 else "", "model": _canon(raw, fam), "label": raw, "family": fam}
     s.close()
     return list(found.values())
 
@@ -82,18 +92,18 @@ label.chk{display:block;margin:16px 2px 6px;cursor:pointer}label.chk input{trans
 <h1>Sound Check <small>@@REV@@</small></h1><p class=sub>How do you want to start?</p>@@WARN@@
 <label class=card id=c_demo><input type=radio name=mode value=demo><b>Demo</b><span class=d>Try it with no mixer. Nothing can be changed.</span></label>
 <label class=card id=c_mic><input type=radio name=mode value=mic><b>Microphone only</b><span class=d>Check the sound in the room with this computer's microphone. No mixer needed.</span></label>
-<label class=card id=c_find><input type=radio name=mode value=find><b>Find my mixer for me</b><span class=d>Searches the Wi-Fi or network for an X Air mixer.</span>
+<label class=card id=c_find><input type=radio name=mode value=find><b>Find my mixer for me</b><span class=d>Searches the Wi-Fi or network for an X Air, X32 or M32 mixer.</span>
  <div class=more><button type=button id=sb>Search the network (3 seconds)</button><div id=found class=row></div></div></label>
-<label class=card id=c_ip><input type=radio name=mode value=ip><b>I know my mixer's IP address</b><span class=d>Shown on the mixer, or in X Air Edit under Setup, Network.</span>
+<label class=card id=c_ip><input type=radio name=mode value=ip><b>I know my mixer's IP address</b><span class=d>Shown on the mixer under Setup, then Network.</span>
  <div class=more><input type=text id=ip placeholder="for example 192.168.1.50" autocomplete=off autocapitalize=off></div></label>
 <div class=card id=modelbox style="display:none;cursor:default"><b>Which mixer model?</b><div class=row><select id=model></select></div></div>
-<label class=chk><input type=checkbox id=phone>Also show it on my iPad or iPhone (they must be on the same Wi-Fi)</label>
+<label class=chk><input type=checkbox id=phone>Also show it on my iPad, iPhone or Android phone (they must be on the same Wi-Fi)</label>
 <button class=go id=go>Start Sound Check</button><div class=err id=err></div>
 <div class=foot>@@KEEPFOOT@@<br>@@NOTICE@@</div>
 </main><script>
-const T="@@TOKEN@@",LAST=@@LAST@@,MODELS=@@MODELS@@;let found=[];
+const T="@@TOKEN@@",LAST=@@LAST@@,MODELS=@@MODELS@@,LABELS=@@LABELS@@;let found=[];
 const $=id=>document.getElementById(id),modes=['demo','mic','find','ip'];
-for(const m of MODELS)$('model').add(new Option(m,m));
+for(const m of MODELS)$('model').add(new Option(LABELS[m]||m,m));
 $('model').value=MODELS.includes(LAST.model)?LAST.model:'XR18';$('ip').value=LAST.ip||'';$('phone').checked=LAST.phone!==false;
 function sel(){const m=document.querySelector('input[name=mode]:checked').value;for(const k of modes)$('c_'+k).classList.toggle('on',k==m);
  $('modelbox').style.display=(m=='ip'||(m=='find'&&found.length&&!pickModel()))?'block':'none';$('err').textContent=''}
@@ -103,7 +113,7 @@ $('sb').onclick=async e=>{e.preventDefault();e.stopPropagation();$('sb').disable
  try{found=(await (await fetch('/find?t='+T)).json()).found||[]}catch(x){found=[]}$('sb').disabled=false;const f=$('found');f.textContent='';
  if(!found.length){f.textContent='No mixer answered. Check that the mixer is on and on the same Wi-Fi or network as this computer, then search again.';sel();return}
  found.forEach((d,i)=>{const l=document.createElement('label');l.className='mix';const r=document.createElement('input');r.type='radio';r.name='mx';r.value=i;r.checked=i==0;r.onchange=sel;
-  l.append(r,' '+(d.name||d.model||'Mixer')+'  ('+d.ip+')'+(d.model?' '+d.model:''));f.append(l)});sel()};
+  l.append(r,' '+(d.name||d.label||d.model||'Mixer')+'  ('+d.ip+')'+((d.label||d.model)?' '+(d.label||d.model):''));f.append(l)});sel()};
 $('go').onclick=async()=>{const m=document.querySelector('input[name=mode]:checked').value;let ip='',model=$('model').value;
  if(m=='ip'){ip=$('ip').value.trim();if(!/^\d{1,3}(\.\d{1,3}){3}$/.test(ip)){$('err').textContent='That does not look like an IP address. It is four numbers with dots, for example 192.168.1.50.';return}}
  if(m=='find'){const r=document.querySelector('input[name=mx]:checked');if(!r){$('err').textContent='Press Search the network first, then pick your mixer.';return}ip=found[+r.value].ip;model=pickModel()||model}
@@ -111,7 +121,7 @@ $('go').onclick=async()=>{const m=document.querySelector('input[name=mode]:check
  try{const j=await (await fetch('/go',{method:'POST',body:JSON.stringify({t:T,mode:m,ip:ip,model:model,phone:$('phone').checked})})).json();
   if(j.error){$('err').textContent=j.error;$('go').disabled=false;return}}catch(x){$('err').textContent='Could not send that. Try again.';$('go').disabled=false;return}
  $('m').innerHTML='<h1>Starting Sound Check...</h1><p class=sub>This page switches to Sound Check by itself in a few seconds.@@KEEPSENT@@</p><p id=slow class=sub></p>';
- const t0=Date.now();for(;;){await new Promise(r=>setTimeout(r,700));
+ const t0=Date.now();for(;;){await new Promise(r=>setTimeout(r,250));
   try{const t=await (await fetch('/?p='+Date.now(),{cache:'no-store'})).text();if(t.indexOf('sc-chooser')<0){location.replace('/');return}}catch(x){}
   if(Date.now()-t0>45000)$('slow').textContent='@@SLOWMSG@@'}};
 </script></body></html>"""
@@ -151,6 +161,12 @@ class Handler(BaseHTTPRequestHandler):
         self.box.update(ip=ip, model=model, phone=bool(d.get("phone")))
         self.send(json.dumps({"ok": True}), "application/json"); self.done.set()
 
+def warm_up():
+    """While the start page is on screen, load the slow parts of Sound Check (the maths and sound libraries), so they are ready when it starts."""
+    for name in ("numpy", "sounddevice"):
+        try: __import__(name)
+        except BaseException: pass
+
 def choose(open_browser=True, notice=""):
     """Shows the start page in the browser. Returns (ip, model, phone), or None if no browser could be opened."""
     token = secrets.token_hex(8); done = threading.Event(); box = {}
@@ -174,10 +190,11 @@ def choose(open_browser=True, notice=""):
         oldcopy = "If you ever see an old page, close the old " + win + "s and open Sound Check again."
     warn = ('<div class=warn>Another copy of Sound Check seems to be open already. ' + oldcopy + '</div>') if others else ""
     Handler.page = (CHOOSER_PAGE.replace("@@REV@@", REVISION).replace("@@WARN@@", warn).replace("@@TOKEN@@", token)
-                    .replace("@@LAST@@", json.dumps(load_last()).replace("</", "<\\/")).replace("@@MODELS@@", json.dumps(list(models)))
+                    .replace("@@LAST@@", json.dumps(load_last()).replace("</", "<\\/")).replace("@@MODELS@@", json.dumps(list(models))).replace("@@LABELS@@", json.dumps(LABELS))
                     .replace("@@KEEPFOOT@@", keepfoot).replace("@@KEEPSENT@@", keepsent).replace("@@SLOWMSG@@", slow).replace("@@NOTICE@@", notice))
     Handler.token, Handler.box, Handler.done, Handler.port = token, box, done, port
-    threading.Thread(target=srv.serve_forever, daemon=True).start()
+    threading.Thread(target=srv.serve_forever, kwargs={"poll_interval": 0.05}, daemon=True).start()
+    threading.Thread(target=warm_up, daemon=True).start()      # load the slow parts while the person is choosing
     url = f"http://127.0.0.1:{port}"
     global CHOOSER_PORT
     CHOOSER_PORT = port
@@ -186,10 +203,10 @@ def choose(open_browser=True, notice=""):
     print("The start page is open in your browser. Choose how to start there.")
     print("If you cannot see it, open this address in Safari or Chrome:  " + url)
     try:
-        while not done.wait(0.5): pass
+        while not done.wait(0.1): pass
     except KeyboardInterrupt:
         srv.shutdown(); srv.server_close(); raise
-    time.sleep(0.4)                                   # let the page get its answer
+    time.sleep(0.12)                                  # let the page get its answer (it was sent before this point)
     srv.shutdown(); srv.server_close()
     return box["ip"], box["model"], box["phone"]
 
@@ -248,7 +265,7 @@ def ask_text():
         ip = input("Mixer IP address (or find, or mic, or Return for demo): ").strip() or "demo"
         model = "XR18"
         if ip.lower() in ("find", "auto"):
-            print("Searching for X Air mixers (3 seconds)...")
+            print("Searching for X Air, X32 and M32 mixers (3 seconds)...")
             found = find_mixers()
             if not found:
                 print("No mixer answered. Check that the mixer is on and on the same Wi-Fi or network as this "+COMPUTER+". You can also type its IP address."); continue
@@ -264,7 +281,7 @@ def ask_text():
     if ip not in ("demo", "mic"):
         while model not in models:
             model = input(f"Mixer model {', '.join(models)}: ").strip().upper()
-    phone = input("Show it on an iPad or iPhone too? Press Return for yes, or type n for no: ").strip().lower() not in ("n", "no")
+    phone = input("Show it on an iPad, iPhone or Android device too? Press Return for yes, or type n for no: ").strip().lower() not in ("n", "no")
     return ip, model, phone
 
 def main():
