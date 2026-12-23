@@ -1,0 +1,95 @@
+name: Check iOS app builds
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - 'ios/**'
+      - '.github/workflows/ios-build.yml'
+jobs:
+  selftest:
+    # Runs the new checks (auto gain, compressor and gate check, noise floor, room check, saved sounds, pink noise)
+    # on fixed inputs and compares the answers with what the Mac app gives for the same inputs.
+    runs-on: macos-latest
+    defaults:
+      run:
+        working-directory: ios
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build and run the self-test
+        run: |
+          set -o pipefail
+          sh SelfTest/run.sh 2>&1 | tee selftest.log
+      - name: Show the failures
+        if: failure()
+        run: |
+          grep -E "^FAIL|error:|SELF-TEST" selftest.log | sort -u | head -60 || true
+          echo "----- last 25 lines -----"
+          tail -n 25 selftest.log || true
+      - name: Put the result at the top of the page
+        if: always()
+        run: |
+          {
+            echo "### Self-test"
+            if grep -q "SELF-TEST: ALL PASSED" selftest.log 2>/dev/null; then
+              echo "ALL PASSED. The new Swift checks give the same answers as the Mac app."
+              grep -E "passed, " selftest.log || true
+            else
+              echo "FAILED. Copy these lines and send them back to whoever is fixing the app:"
+              echo '```'
+              grep -E "^FAIL|error:|SELF-TEST" selftest.log 2>/dev/null | sort -u | head -40 || true
+              echo '```'
+            fi
+          } >> "$GITHUB_STEP_SUMMARY"
+      - name: Keep the full log
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: ios-selftest-log
+          path: ios/selftest.log
+          if-no-files-found: ignore
+
+  build:
+    runs-on: macos-latest
+    defaults:
+      run:
+        working-directory: ios
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install XcodeGen
+        run: brew install xcodegen
+      - name: Generate the Xcode project
+        run: xcodegen generate
+      - name: Build for the iOS Simulator (no signing needed)
+        run: |
+          set -o pipefail
+          xcodebuild -project SoundCheck.xcodeproj -scheme SoundCheck \
+            -sdk iphonesimulator -configuration Debug \
+            -destination 'generic/platform=iOS Simulator' \
+            CODE_SIGNING_ALLOWED=NO build 2>&1 | tee build.log
+      - name: Show the errors
+        if: failure()
+        run: |
+          grep -E "error:" build.log | sort -u | head -60 || true
+          echo "----- last 25 lines -----"
+          tail -n 25 build.log || true
+      - name: Put the result at the top of the page
+        if: always()
+        run: |
+          {
+            echo "### App build"
+            if grep -q "BUILD SUCCEEDED" build.log 2>/dev/null; then
+              echo "BUILD SUCCEEDED. The app compiles."
+            else
+              echo "BUILD FAILED. Copy these lines and send them back to whoever is fixing the app:"
+              echo '```'
+              grep -E "error:" build.log 2>/dev/null | sort -u | head -40 || true
+              echo '```'
+            fi
+          } >> "$GITHUB_STEP_SUMMARY"
+      - name: Keep the full log
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: ios-build-log
+          path: ios/build.log
+          if-no-files-found: ignore
