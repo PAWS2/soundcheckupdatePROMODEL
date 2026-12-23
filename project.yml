@@ -1,0 +1,39 @@
+name: SoundCheck
+options:
+  bundleIdPrefix: com.example
+  deploymentTarget:
+    iOS: "16.0"
+  createIntermediateGroups: true
+settings:
+  base:
+    SWIFT_VERSION: "5.9"
+    MARKETING_VERSION: "1.0"
+    CURRENT_PROJECT_VERSION: "2"
+    TARGETED_DEVICE_FAMILY: "1,2"
+targets:
+  SoundCheck:
+    type: application
+    platform: iOS
+    sources:
+      - SoundCheck
+    info:
+      path: SoundCheck/Info.plist
+      properties:
+        CFBundleDisplayName: Sound Check
+        UILaunchScreen: {}
+        UIRequiresFullScreen: false
+        NSMicrophoneUsageDescription: Sound Check listens to the room or a channel to draw the spectrum and find feedback.
+        NSLocalNetworkUsageDescription: Sound Check talks to your X Air mixer on the local Wi-Fi network.
+        UISupportedInterfaceOrientations:
+          - UIInterfaceOrientationPortrait
+          - UIInterfaceOrientationLandscapeLeft
+          - UIInterfaceOrientationLandscapeRight
+        UISupportedInterfaceOrientations~ipad:
+          - UIInterfaceOrientationPortrait
+          - UIInterfaceOrientationPortraitUpsideDown
+          - UIInterfaceOrientationLandscapeLeft
+          - UIInterfaceOrientationLandscapeRight
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.example.soundcheck
+        ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
