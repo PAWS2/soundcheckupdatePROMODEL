@@ -17,13 +17,14 @@ jobs:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
         with: {python-version: "3.12"}
-      - run: pip install numpy sounddevice pyinstaller certifi
-      - run: pyinstaller --onefile --name SoundCheck --collect-all _sounddevice_data --collect-data certifi mac_app.py
+      - run: pip install numpy sounddevice pyinstaller certifi cryptography
+      # R22: a folder build (not one single file). A single file has to unpack itself every time the app opens, which is slow.
+      - run: pyinstaller --name SoundCheck --collect-all _sounddevice_data --collect-data certifi mac_app.py
       - name: Smoke test the built app (demo mode)
         env:
           SOUNDCHECK_NO_BROWSER: '1'
         run: |
-          printf '\nXR18\nn\n' | ./dist/SoundCheck > run.log 2>&1 &
+          printf '\nXR18\nn\n' | ./dist/SoundCheck/SoundCheck > run.log 2>&1 &
           PID=$!
           for i in $(seq 1 30); do
             curl -sf http://127.0.0.1:8765/api/devices && OK=1 && break
@@ -32,11 +33,16 @@ jobs:
           curl -sf http://127.0.0.1:8765/ | grep -q "EQ bands on this channel" || { echo "This build has the OLD page. Update soundcheck.py and stagehand_mixer.py in the repo."; OK=0; }
           curl -sf http://127.0.0.1:8765/ | grep -q "Monitor feedback assistant" || { echo "This build has the OLD page (no monitor assistant). Update soundcheck.py and stagehand_mixer.py in the repo."; OK=0; }
           curl -sf http://127.0.0.1:8765/ | grep -q "Guided soundcheck" || { echo "This build has the OLD page (no guided soundcheck). Upload the newest soundcheck.py to the repo."; OK=0; }
+          curl -sf http://127.0.0.1:8765/ | grep -q "Save PDF report" || { echo "This build has the OLD page (no PDF report, R19 or older). Upload the newest soundcheck.py to the repo."; OK=0; }
+          curl -sf http://127.0.0.1:8765/ | grep -q "X32 beta" || { echo "This build has the OLD page (no X32 and M32 support, R20 or older). Upload the newest soundcheck.py and stagehand_mixer.py to the repo."; OK=0; }
+          curl -sf http://127.0.0.1:8765/ | grep -q "Keep screen on" || { echo "This build has the OLD page (R21 or older: no Keep screen on). Upload the newest soundcheck.py and stagehand_mixer.py to the repo."; OK=0; }
           curl -sf -X POST -H "X-Stagehand: 1" -d '{"strip":"ch01","target":"vocal"}' http://127.0.0.1:8765/api/live | grep -q '"levels"' || { echo "stagehand_mixer.py is the OLD version (no level engine)."; OK=0; }
           curl -sf http://127.0.0.1:8765/ | grep -q "Darren Morgan" || { echo "This build has no copyright or About panel. Upload the newest soundcheck.py, stagehand_mixer.py and mac_app.py to the repo."; OK=0; }
           curl -sf -X POST -H "X-Stagehand: 1" -d '{}' http://127.0.0.1:8765/api/licence | grep -q '"mode"' || { echo "This build has no licence check. Upload the newest soundcheck.py and stagehand_mixer.py."; OK=0; }
           N=$(curl -sf http://127.0.0.1:8765/api/state | python3 -c "import sys,json;print(len(json.load(sys.stdin)['spectrum']))")
           test "$N" = 400 || { echo "Spectrum has $N points, expected 400. Old stagehand_mixer.py?"; OK=0; }
+          curl -sf -X POST -H "X-Stagehand: 1" -d '{"on":true}' http://127.0.0.1:8765/api/share > share.json || true
+          python3 -c "import json;d=json.load(open('share.json'));print('Secure address for the iPad microphone:', d.get('secure') or ('NOT AVAILABLE - ' + str(d.get('secure_error'))))" || echo "Could not read the secure address answer (this does not stop the build)."
           kill $PID 2>/dev/null || true
           cat run.log
           test "$OK" = 1
@@ -45,7 +51,7 @@ jobs:
           SOUNDCHECK_HEADLESS: '1'
           SOUNDCHECK_NO_BROWSER: '1'
         run: |
-          ./dist/SoundCheck > run2.log 2>&1 &
+          ./dist/SoundCheck/SoundCheck > run2.log 2>&1 &
           for i in $(seq 1 30); do curl -sf http://127.0.0.1:8765/ | grep -q sc-chooser && break; sleep 1; done
           TOKEN=$(curl -sf http://127.0.0.1:8765/ | grep -o 'const T="[0-9a-f]*"' | grep -o '[0-9a-f]\{16\}')
           test -n "$TOKEN" || { echo "The start page did not appear. Upload the newest mac_app.py and soundcheck.py."; cat run2.log; exit 1; }
@@ -65,19 +71,20 @@ jobs:
           test -f SoundCheck.icns || { echo "SoundCheck.icns is missing from the repo."; exit 1; }
           APP="dmg/SoundCheck.app"
           mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources"
-          cp dist/SoundCheck "$APP/Contents/MacOS/SoundCheckCore.command"
-          chmod +x "$APP/Contents/MacOS/SoundCheckCore.command"
+          cp -R dist/SoundCheck "$APP/Contents/Resources/core"
+          chmod +x "$APP/Contents/Resources/core/SoundCheck"
           cp SoundCheck.icns "$APP/Contents/Resources/SoundCheck.icns"
           cat > "$APP/Contents/MacOS/SoundCheck" <<'EOS'
           #!/bin/bash
           # Opens Sound Check with no Terminal window. The start page opens in the browser.
           DIR="$(cd "$(dirname "$0")" && pwd)"
-          xattr -dr com.apple.quarantine "$DIR/../.." 2>/dev/null || true
+          # Only when macOS has marked the app as downloaded (the first time), so the next openings are quick.
+          if xattr -p com.apple.quarantine "$DIR/../.." > /dev/null 2>&1; then xattr -dr com.apple.quarantine "$DIR/../.." 2>/dev/null || true; fi
           mkdir -p "$HOME/SoundCheck"
           LOG="$HOME/SoundCheck/soundcheck.log"
           if [ -f "$LOG" ] && [ "$(stat -f%z "$LOG" 2>/dev/null || echo 0)" -gt 1000000 ]; then : > "$LOG"; fi
           echo "---- $(date) opening Sound Check ----" >> "$LOG"
-          SOUNDCHECK_HEADLESS=1 nohup "$DIR/SoundCheckCore.command" >> "$LOG" 2>&1 < /dev/null &
+          SOUNDCHECK_HEADLESS=1 nohup "$DIR/../Resources/core/SoundCheck" >> "$LOG" 2>&1 < /dev/null &
           exit 0
           EOS
           chmod +x "$APP/Contents/MacOS/SoundCheck"
@@ -105,18 +112,50 @@ jobs:
           cat > "dmg/Open SoundCheck (backup way).command" <<'EOB'
           #!/bin/bash
           # Use this only if SoundCheck.app will not open.
-          exec "$(cd "$(dirname "$0")" && pwd)/SoundCheck.app/Contents/MacOS/SoundCheckCore.command"
+          exec "$(cd "$(dirname "$0")" && pwd)/SoundCheck.app/Contents/Resources/core/SoundCheck"
           EOB
           chmod +x "dmg/Open SoundCheck (backup way).command"
           cat > "dmg/Quit SoundCheck.command" <<'EOQ'
           #!/bin/bash
           # Closes Sound Check if it is running without a window. (The Quit button in the page does the same.)
-          if pkill -f SoundCheckCore.command; then echo "Sound Check has been closed."; else echo "Sound Check was not running."; fi
+          if pkill -f "Resources/core/SoundCheck"; then echo "Sound Check has been closed."; else echo "Sound Check was not running."; fi
           sleep 2
           EOQ
           chmod +x "dmg/Quit SoundCheck.command"
           cp SoundCheck.icns dmg/.VolumeIcon.icns
           SetFile -a C dmg 2>/dev/null || true
+
+      - name: Smoke test the packaged app (its real launcher, the start page, then quit)
+        env:
+          SOUNDCHECK_NO_BROWSER: '1'
+        run: |
+          APP="dmg/SoundCheck.app"
+          START=$(python3 -c "import time;print(time.time())")
+          "$APP/Contents/MacOS/SoundCheck"
+          OK=0
+          for i in $(seq 1 80); do
+            curl -sf http://127.0.0.1:8765/ | grep -q sc-chooser && OK=1 && break
+            sleep 0.25
+          done
+          python3 -c "import time;print('The start page of the packaged app appeared after %.1f seconds.' % (time.time()-$START))"
+          test "$OK" = 1 || { echo "The packaged app did not show its start page."; cat "$HOME/SoundCheck/soundcheck.log" || true; exit 1; }
+          TOKEN=$(curl -sf http://127.0.0.1:8765/ | grep -o 'const T="[0-9a-f]*"' | grep -o '[0-9a-f]\{16\}')
+          test -n "$TOKEN" || { echo "The start page of the packaged app has no token."; exit 1; }
+          curl -sf -X POST -d "{\"t\":\"$TOKEN\",\"mode\":\"demo\",\"phone\":false}" http://127.0.0.1:8765/go | grep -q '"ok"' || { echo "The packaged app did not accept a choice on its start page."; cat "$HOME/SoundCheck/soundcheck.log" || true; exit 1; }
+          OK=0
+          for i in $(seq 1 80); do
+            curl -sf -X POST -H "X-Stagehand: 1" -d '{}' http://127.0.0.1:8765/api/ping | grep -q '"rev"' && OK=1 && break
+            sleep 0.25
+          done
+          test "$OK" = 1 || { echo "The packaged app did not start Sound Check after the start page."; cat "$HOME/SoundCheck/soundcheck.log" || true; exit 1; }
+          curl -sf http://127.0.0.1:8765/ | grep -q "Guided soundcheck" || { echo "The packaged app has the OLD page."; exit 1; }
+          curl -sf -X POST -H "X-Stagehand: 1" -d '{}' http://127.0.0.1:8765/api/quit > /dev/null || true
+          sleep 2
+          curl -sf http://127.0.0.1:8765/ > /dev/null && { echo "Quit did not close the packaged app."; pkill -f "Resources/core/SoundCheck" || true; exit 1; } || true
+          echo "The packaged app starts, shows its start page, runs and quits."
+      - name: Make the disk image
+        run: |
+          set -e
           hdiutil create -volname SoundCheck -srcfolder dmg -ov -format UDZO SoundCheck-${{ matrix.name }}.dmg
       - uses: actions/upload-artifact@v4
         with:
